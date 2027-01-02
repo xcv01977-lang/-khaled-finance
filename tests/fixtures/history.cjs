@@ -1,6 +1,7 @@
 // سجل خطة خالد القديم (البيانات الأساسية + المراجعات ب–ز) — للاختبارات بس.
 // انتقل من mali9-core.js عشان أرقام خالد ما تنشر في الملفات العامة. ما ينسحب للموقع (.vercelignore).
 const C = require('../../mali9-core.js');
+require('./plan.cjs');
 const { emptyState, round2, sum } = C;
 const FLEXIBLE = ['f-personal'];
 
