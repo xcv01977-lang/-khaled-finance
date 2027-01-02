@@ -91,7 +91,7 @@ async def main():
         ctx, pg, errs = await page('2026-10-28T10:00:00', state)
         txt = lambda sel: pg.evaluate("s=>(document.querySelector(s)||{}).innerText||''", sel)
         hero = await txt('#homeHero')
-        ok('معك تصرفه لين الراتب' in hero and '4,287.95' in hero and 'المسموح اليوم' in hero, 'الرئيسية: معك والمسموح اليوم')
+        ok('معك تصرفه لين الراتب' in hero and '4,287.95' in hero and 'باقي لك اليوم' in hero, 'الرئيسية: معك والمسموح اليوم')
         ok('دفعات من الراتب' in hero or 'القرض' in hero, 'الرئيسية: السطر الذكي')
         ok(await pg.locator('#quick button').count() == 4, 'الرئيسية: 4 أزرار سريعة')
         ok(await pg.locator('#homeTasks .rjItem').count() == 4 and 'مدفوعات قادمة' in await txt('#homeTasks'), 'الرئيسية: مدفوعات قادمة')

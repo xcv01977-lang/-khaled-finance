@@ -69,6 +69,7 @@
       if (!store.set(C.STORE_KEY, JSON.stringify(S))) setTimeout(() => toast('⚠️ ما انحفظ على الجهاز — النسخة السحابية بتحفظه'), 50);
     }
     scheduleBackup();
+    scheduleWidget();
   }
   function commit(msg, opts = {}) {
     if (histPending) { logHistory(msg || 'تعديل', histPending); histPending = null; }
@@ -143,7 +144,7 @@
     ['bad', 'أحمر (متأخر)', ['--bad'], '#D6455A', '#FF6B6B']
   ];
   const COLOR_PRESETS = [
-    { name: 'نيون (الافتراضي)', c: '#7B61FF', l: {}, d: {} },
+    { name: 'ليل (الافتراضي)', c: '#C6F24E', l: {}, d: {} },
     { name: 'محيطي', c: '#1C6B86', l: { hero: '#1C6B86', accent: '#1C6B86', cta: '#0E9F76', bg: '#F3F7F9' }, d: { hero: '#1F7C9B', accent: '#3AA0C4', cta: '#5FC59A', bg: '#0B1A20', card: '#122730' } },
     { name: 'ذهبي', c: '#D4A017', l: { hero: '#D4A017', accent: '#B7791F', cta: '#D4A017', bg: '#FAF7F0' }, d: { hero: '#D4A017', accent: '#F6C945', cta: '#F6C945', bg: '#0C0A06', card: '#17130A' } },
     { name: 'وردي', c: '#E11D74', l: { hero: '#E11D74', accent: '#C2185B', cta: '#E11D74', bg: '#FDF4F8' }, d: { hero: '#E11D74', accent: '#FF6FAE', cta: '#FF6FAE', bg: '#12060C', card: '#1D0C14' } }
@@ -169,7 +170,11 @@
     if (st.mode === 'light' || st.mode === 'dark') root.dataset.theme = st.mode; else delete root.dataset.theme;
     const dark = st.mode === 'dark' || (st.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     applyColors(dark);
-    document.querySelector('meta[name=theme-color]').content = '#0B2545';
+    // نص الأزرار الملونة: غامق على اللون الفاتح وأبيض على الغامق
+    const hex = getComputedStyle(root).getPropertyValue('--accent').trim().match(/^#([0-9a-f]{6})$/i);
+    const lum = hex ? [0, 2, 4].map(i => parseInt(hex[1].slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0) : 0;
+    root.style.setProperty('--onAccent', lum > .3 ? '#12180A' : '#fff');
+    document.querySelector('meta[name=theme-color]').content = dark ? '#0B0D0C' : '#F4F6F1';
     document.body.classList.toggle('privacy', !!st.hideAmounts);
     $('eyeBtn').innerHTML = svg(st.hideAmounts ? ICON.eyeOff : ICON.eye, 20);
     $('settingsBtn').innerHTML = svg(ICON.gear, 20);
@@ -181,6 +186,12 @@
 
   // V13: الشكل المصرفي يصير الافتراضي مرة وحدة (يقدر يرجع للنيون من الإعدادات)
   if (!S.settings.skin13) { S.settings.skin13 = true; if (!S.settings.theme || S.settings.theme === 'lagoon') S.settings.theme = 'rajhi'; persist(); }
+  // V14: تصميم «ليل» يحل محل الشكل السابق مرة وحدة (الألوان المخصصة القديمة تنحفظ ولا تنطبق)
+  if (!S.settings.skin14) {
+    S.settings.skin14 = true; S.settings.theme = 'layl'; S.settings.mode = 'dark';
+    if (S.settings.colors) { S.settings.colorsOld = S.settings.colors; S.settings.colors = { light: {}, dark: {} }; }
+    persist();
+  }
   /* ───────── الرسم الرئيسي ───────── */
   let sm;
   function render() {
@@ -646,6 +657,60 @@
   }
 
   /* ───────── صفحة خطة السداد ───────── */
+  /* ───────── ويدجت الشاشة (Scriptable) ───────── */
+  let wgTimer = null, wgCode = '';
+  function scheduleWidget() {
+    if (!S.settings.widgetKey) return;
+    clearTimeout(wgTimer); wgTimer = setTimeout(sendWidget, 2500);
+  }
+  async function sendWidget() {
+    clearTimeout(wgTimer); wgTimer = null;
+    const key = S.settings.widgetKey;
+    if (!key) return false;
+    try {
+      const r = await fetch('api/widget', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'x-mali-key': key }, body: JSON.stringify({ data: C.widgetSummary(S, new Date()) }) });
+      return r.ok;
+    } catch (e) { return false; }
+  }
+  function widgetPage() {
+    if (!S.settings.widgetKey) return `<p class="note">يعرض المسموح اليوم، ومعك كم، وباقي المحافظ، والجاي عليك على الشاشة الرئيسية وشاشة القفل.</p>
+      <p class="note">عشان يشتغل، تنحفظ هذي الأرقام وأسماء المحافظ والدفعات في الخادم <b>بدون تشفير</b>، ولا يقراها إلا من عنده كود الويدجت.</p>
+      <button class="btn primary block" id="wgOn">فعّل الويدجت</button>`;
+    return `<ol class="wgSteps"><li>نزّل تطبيق <b>Scriptable</b> من App Store (مجاني).</li>
+      <li>اضغط «انسخ الكود» تحت.</li>
+      <li>افتح Scriptable ← <b>+</b> ← الصق، وسمّه «مالي» ثم Done.</li>
+      <li>اضغط مطولًا على الشاشة الرئيسية ← <b>+</b> ← Scriptable ← اختر المقاس.</li>
+      <li>اضغط مطولًا على الويدجت ← تعديل ← Script: <b>مالي</b>.</li></ol>
+      <button class="btn primary block" id="wgCopy">انسخ الكود</button>
+      <div class="subHead">الأشكال</div>
+      <div class="wgShapes"><p><b>صغير</b>: المسموح اليوم. واكتب في خانة Parameter: <b>2</b> لـ«معك»، أو <b>3</b> لـ«الجاي عليك».</p>
+      <p><b>وسط</b>: المحافظ. واكتب <b>دفعات</b> للدفعات الجاية.</p>
+      <p><b>كبير</b>: الكل.</p>
+      <p><b>شاشة القفل</b>: دائري ومستطيل وسطر.</p></div>
+      <p class="note">الأرقام تتحدث لما تفتح «مالي» أو تسجّل فيه، والآيفون يجدد الويدجت على راحته (عادةً خلال ربع ساعة أو أكثر). لا تشارك الكود.</p>
+      <button class="btn block mini" id="wgOff">أوقف الويدجت وامسح أرقامه من الخادم</button>`;
+  }
+  function mountWidget() {
+    const again = () => { if (curPage === 'widget') fillPage(); };
+    if ($('wgOn')) $('wgOn').onclick = async () => {
+      S.settings.widgetKey = newKey(); persist();
+      if (!await sendWidget()) { delete S.settings.widgetKey; persist(); return toast('ما قدرت أوصل للخادم، جرّب بعد شوي'); }
+      again();
+    };
+    if (!$('wgCopy')) return;
+    // الكود يتجهز قبل الضغط، لأن سفاري ما يسمح بالنسخ بعد انتظار
+    fetch('scriptable.js').then(r => r.ok ? r.text() : '').then(t => { wgCode = t.replace('__URL__', new URL('api/widget', location.href).href).replace('__KEY__', S.settings.widgetKey); }).catch(() => {});
+    $('wgCopy').onclick = async () => {
+      if (!wgCode) return toast('لحظة وجرّب مرة ثانية');
+      try { await navigator.clipboard.writeText(wgCode); toast('انتسخ الكود ✓'); }
+      catch (e) { openSheet('كود الويدجت', `<textarea class="input" rows="14" dir="ltr" readonly>${esc(wgCode)}</textarea>`, b => b.querySelector('textarea').select()); }
+    };
+    $('wgOff').onclick = async () => {
+      try { const r = await fetch('api/widget', { method: 'DELETE', headers: { 'x-mali-key': S.settings.widgetKey } }); if (!r.ok) throw 0; }
+      catch (e) { return toast('ما انمسحت من الخادم، جرّب بعد شوي'); }
+      delete S.settings.widgetKey; wgCode = ''; persist(); again(); toast('تم الإيقاف');
+    };
+  }
   function payoffPage() {
     const P = C.payoffPlan(S, sm.current, new Date());
     if (!P.items.length && !P.unplanned.length) return '<div class="empty">ما عليك ديون 🎉</div>';
@@ -982,11 +1047,18 @@
     const box = $('homeHero');
     if (sm.health.level === 'unknown') { box.innerHTML = ''; return; }
     const N = homeNums(), live = sm.cycle === sm.current && !sm.past;
-    const pin = (sm.dailies || []).find(d => d.id === S.settings.pinnedBudget);
     const sl = smartLine();
-    box.innerHTML = `<span class="rjLbl">${sm.past ? 'بقى معك من هالدورة' : sm.future ? 'معك بالخطة لهالدورة' : 'معك تصرفه لين الراتب'}</span>
-      <div class="rjBig ${N.withYou < 0 ? 'neg' : ''}"><b class="num money">${N.withYou < 0 ? '-' + plain(-N.withYou) : plain(N.withYou)}</b><small>ر.س</small></div>
-      ${live ? `<span class="rjPill">${pin ? `<span>المسموح اليوم <b class="money">${plain(Math.max(0, pin.todayLeft))}</b></span>` : ''}<span>باقي <b>${sm.daysToSalary}</b> يوم</span><span>${N.sv < -0.009 ? 'عجز' : 'فائض'} <b class="money">${plain(Math.abs(N.sv))}</b></span></span>` : sm.future ? '<span class="rjPill"><span>الدورة ما بدأت</span></span>' : ''}
+    const W = live ? C.widgetSummary(S, new Date()) : null;
+    const signed = n => (n < 0 ? '-' : '') + plain(Math.abs(n));
+    const label = sm.past ? 'بقى معك من هالدورة' : sm.future ? 'معك بالخطة لهالدورة' : 'معك تصرفه لين الراتب';
+    // الحلقة: لليومية = الباقي من يوميّك، وبدونها = الباقي من أيام الدورة
+    const ratio = !W ? 0 : W.allow.pinned ? (W.allow.daily ? W.allow.left / W.allow.daily : 0) : (sm.totalDays ? W.daysLeft / sm.totalDays : 0);
+    const ring = W ? `<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" stroke-dasharray="${(Math.min(1, Math.max(0, ratio)) * 326.7).toFixed(1)} 400"/></svg>
+      <div><span>${W.allow.pinned ? 'باقي لك اليوم' : 'مسموح اليوم'}</span><b class="num money">${plain(W.allow.left)}</b><span>ر.س · باقي <strong>${sm.daysToSalary}</strong> يوم</span></div></div>` : '';
+    box.innerHTML = `${ring}<div class="rjTiles">
+      <div class="rjTile wide"><span class="rjLbl">${label}</span><div class="rjBig ${N.withYou < 0 ? 'neg' : ''}"><b class="num money">${signed(N.withYou)}</b><small>ر.س</small></div></div>
+      ${live ? `<div class="rjTile"><span class="rjLbl">${N.sv < -0.009 ? 'عجز' : 'فائض'}</span><div class="rjBig ${N.sv < -0.009 ? 'neg' : ''}"><b class="num money">${plain(Math.abs(N.sv))}</b></div></div>` : ''}</div>
+      ${sm.future ? '<span class="rjPill"><span>الدورة ما بدأت</span></span>' : ''}
       ${sl ? `<button class="rjSmart ${sl.cls}" id="rjSmart">${sl.html}</button>` : ''}`;
     if ($('rjSmart')) $('rjSmart').onclick = () => openPage('tasks');
   }
@@ -1342,6 +1414,7 @@
       { key: 'debtsFixed', icon: '🏦', title: 'القروض', a: T.debtsFixed.actual, p: T.debtsFixed.planned, state: tileState(L.debtsFixed),
         body: () => sumLine(T.debtsFixed.actual, T.debtsFixed.planned, 'المسدد') + (L.debtsFixed.map(l => rowHTML(l, debtExtra(l))).join('') || '<div class="empty">لا توجد قروض</div>') + addBtn('debt', '+ قرض', 'fixed') },
       { key: 'report', icon: '🗓️', title: 'تقرير الشهر', sub: 'ملخص الدورة والمقارنة', menuOnly: true, body: reportPage },
+      { key: 'widget', icon: '📱', title: 'ويدجت الشاشة', sub: 'أرقامك بدون ما تفتح التطبيق', menuOnly: true, mount: el => { el.innerHTML = widgetPage(); mountWidget(); } },
       { key: 'payoff', icon: '🏁', title: 'خطة السداد', sub: 'متى تخلص ديونك', menuOnly: true, body: payoffPage },
       { key: 'goals', icon: '🎯', title: 'الأهداف', a: T.goals.actual, p: T.goals.planned, state: tileState(L.goals),
         body: () => sumLine(T.goals.actual, T.goals.planned, 'المحوّل') + (L.goals.map(l => rowHTML(l, goalExtra(l))).join('') || '<div class="empty">ما فيه مخصصات أهداف هذه الدورة</div>')
@@ -1939,14 +2012,18 @@
     const chips = items => `<div class="pickList">${items.map(i => `<button class="pick ${i.kind === 'variable' ? 'on' : ''}" data-k="${i.kind}" data-id="${esc(i.id)}">${esc(i.name)}</button>`).join('')}</div>`;
     const rest = groups.map(([g, items]) => [g, items.filter(i => !main.has(key(i)))]).filter(g => g[1].length);
     const html = `
+      <div class="qSent">
+        <div class="qRow"><span>صرفت</span><input class="qBlank" id="qAmt" inputmode="none" autocomplete="off" placeholder="0" aria-label="المبلغ"><span>ر.س</span></div>
+        <div class="qRow"><span>من</span><b class="qBlank" id="qFrom">مصروف متغير</b></div>
+        <div class="qRow"><span>بتاريخ</span><input class="qBlank" type="date" id="qDate" aria-label="التاريخ" value="${defaultDate()}"></div>
+        <div class="qRow"><span>على</span><input class="qBlank qWide" id="qNote" maxlength="80" placeholder="بقالة، مطعم…" aria-label="وصف"></div>
+      </div>
+      ${chips(all.filter(i => main.has(key(i))))}
       <button class="gl qSmsCard" id="qSms"><span class="qIc">📩</span><span><b>الصق رسالة البنك</b><small>أقرأ المبلغ والتاجر وأقترح البند</small></span><span class="chip p">لصق</span></button>
-      <div class="gl qAmtBox"><small>أو اكتب المبلغ</small><input class="input bigInput" id="qAmt" inputmode="decimal" placeholder="0.00" autofocus></div>
-      <div id="qSug"></div>
-      <div class="groupLbl">من وين؟</div>${chips(all.filter(i => main.has(key(i))))}
+      <div class="qPad" id="qPad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(k => `<button type="button" data-n="${k}"${k === '⌫' ? ' aria-label="مسح"' : ''}>${k}</button>`).join('')}</div>
       ${rest.length ? `<details class="qMore"><summary>كل البنود</summary>${rest.map(([g, items]) => `<div class="groupLbl">${g}</div>${chips(items)}`).join('')}</details>` : ''}
-      <div style="height:10px"></div>
-      <div class="two"><label class="field"><span>التاريخ</span><input class="input" type="date" id="qDate" value="${defaultDate()}"></label><label class="field" id="qBankF"><span>البنك</span><select class="input" id="qBank">${bankOptions('')}</select></label></div>
-      <label class="field"><span>وصف</span><input class="input" id="qNote" placeholder="مثلاً: بقالة، مطعم، صيانة…"></label>
+      <label class="field" id="qBankF"><span>البنك</span><select class="input" id="qBank">${bankOptions('')}</select></label>
+      <div id="qSug"></div>
       <button class="btn primary block qSave" id="qSave">حفظ</button>`;
     openSheet('تسجيل جديد', html, body => {
       wireBankSelect($('qBank'));
@@ -1976,7 +2053,13 @@
         pick = { kind: b.dataset.k, id: b.dataset.id };
         $('qBankF').style.display = pick.kind === 'variable' ? '' : 'none';
       });
-      setTimeout(() => $('qAmt').focus(), 300);
+      const showFrom = () => { const p = all.find(i => i.kind === pick.kind && i.id === pick.id); if (p) $('qFrom').textContent = p.name; };
+      body.querySelectorAll('.pick, .sug').forEach(b => b.addEventListener('click', showFrom));
+      body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+        const el = $('qAmt'), n = b.dataset.n;
+        if (n === '⌫') el.value = el.value.slice(0, -1);
+        else if (!(n === '.' && el.value.includes('.')) && !/\.\d\d$/.test(el.value) && el.value.length < 9) el.value += n;
+      });
       $('qSave').onclick = () => {
         const amt = toNum($('qAmt').value);
         if (!(amt > 0)) return toast('اكتب المبلغ');
@@ -2344,10 +2427,13 @@
   $('pageBack').onclick = closePage;
   $('pagePrev').onclick = () => { viewCycle = C.shiftCycle(viewCycle, -1); render(); };
   $('pageNext').onclick = () => { viewCycle = C.shiftCycle(viewCycle, 1); render(); };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); syncInbox(); checkCloud(); } else if (bkTimer) { clearTimeout(bkTimer); bkTimer = null; uploadBackup(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); syncInbox(); checkCloud(); scheduleWidget(); return; }
+    if (wgTimer) sendWidget();
+    if (bkTimer) { clearTimeout(bkTimer); bkTimer = null; uploadBackup(); } });
   setInterval(() => { if (!document.hidden) syncInbox(); }, 60000);
 
   render();
+  scheduleWidget();
 
   // اختصار الآيفون يفتح الرابط: ./#sms=<نص الرسالة>
   function smsFromHash() {

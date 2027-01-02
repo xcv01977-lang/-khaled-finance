@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '13.6.0';
+  const VERSION = '14.0.0';
   const STORE_KEY = 'mali-v9';
   const LEGACY_KEY = 'mali-v4';
 
@@ -27,6 +27,7 @@
 
   /* ───────── الثيمات ───────── */
   const THEMES = [
+    { id: 'layl', name: 'ليل', accent: '#C6F24E' },
     { id: 'rajhi', name: 'مصرفي', accent: '#0F766E' },
     { id: 'lagoon', name: 'نيون', accent: '#7B61FF' },
     { id: 'gold', name: 'ذهبي', accent: '#d4a017' },
@@ -75,7 +76,7 @@
     return {
       name: '',
       salaryDay: 27,
-      theme: 'rajhi',
+      theme: 'layl',
       accent: '',
       mode: 'auto',
       hideAmounts: false,
@@ -543,6 +544,27 @@
   }
 
   /* ───────── تنبيهات ذكية ───────── */
+  // أرقام الرئيسية وويدجت الشاشة من مصدر واحد
+  function widgetSummary(s, today) {
+    const day = isoDate(today);
+    const sm = summarize(s, cycleOf(day, s.settings.salaryDay), today);
+    const wallets = sm.wallets || [];
+    const cash = round2(wallets.reduce((a, w) => a + Math.max(0, w.left), 0) + sm.projectedSurplus);
+    const pin = (sm.dailies || []).find(d => d.id === s.settings.pinnedBudget);
+    const allow = pin ? { left: Math.max(0, pin.todayLeft), daily: pin.daily, pinned: true, name: pin.name }
+      : { left: Math.floor(Math.max(0, cash) / Math.max(1, sm.daysToSalary)), daily: Math.floor(Math.max(0, cash) / Math.max(1, sm.daysToSalary)), pinned: false, name: '' };
+    const dues = (sm.tasks ? sm.tasks.open : []).filter(i => i.kind !== 'goal' && i.kind !== 'income')
+      .sort((a, b) => a.due.localeCompare(b.due) || b.remaining - a.remaining);
+    const next = new Date(day + 'T12:00:00');
+    next.setDate(next.getDate() + sm.daysToSalary);
+    return {
+      day, salaryDay: isoDate(next), daysLeft: sm.daysToSalary, cash, surplus: round2(sm.projectedSurplus), allow,
+      wallets: wallets.slice(0, 6).map(w => ({ name: w.name, left: w.left, planned: w.planned })),
+      dues: dues.slice(0, 6).map(i => ({ name: i.name, amount: i.remaining, due: i.due })),
+      dueCount: dues.length, dueTotal: round2(sum(dues, i => i.remaining))
+    };
+  }
+
   function insights(s, sm, today) {
     const out = [];
     const T = sm.totals;
@@ -1544,7 +1566,7 @@
     return out;
   }
 
-  const api = { report, payoffPlan, setSeedPlan, splitSettings, REVISIONS, PROPOSALS, resetToBaseline, pendingProposals, acceptProposal, rejectProposal, proposalChanges, canSpend, applySpendPlan, isDaily, splitPlan, surplusLedger, surplusStartOf, SPLIT_BUCKETS, SPLIT_PHASES, bucketOf, defaultBucket, splitTargets, splitKey, autoTarget, ignoreMatch, addIgnore, addIgnoreRule, suggestIgnoreKey, monitor, itemName, VERSION, REVISION, applyRevision, taskList, dueDate, WALLETS, isWallet, walletLevel, DEFAULT_WALLET_BANKS, remainingToSpend, auditPlan, applyAudit, spendInfo, debtFreedom, budgetPace, resolveTarget, parseMaliClip, parseSms, splitSms, suggestForSms, smsHash, STORE_KEY, LEGACY_KEY, BANKS, THEMES, uid, round2, sum, isoDate, cycleStart, cycleEnd, shiftCycle, cycleOf, cyclesBetween, defaultSettings, emptyState, seedState, migrateLegacy, normalize, loadState, plannedFor, debtRemaining, goalSaved, itemLine, summarize, health, insights, forecast, KIND_LIST };
+  const api = { report, payoffPlan, widgetSummary, setSeedPlan, splitSettings, REVISIONS, PROPOSALS, resetToBaseline, pendingProposals, acceptProposal, rejectProposal, proposalChanges, canSpend, applySpendPlan, isDaily, splitPlan, surplusLedger, surplusStartOf, SPLIT_BUCKETS, SPLIT_PHASES, bucketOf, defaultBucket, splitTargets, splitKey, autoTarget, ignoreMatch, addIgnore, addIgnoreRule, suggestIgnoreKey, monitor, itemName, VERSION, REVISION, applyRevision, taskList, dueDate, WALLETS, isWallet, walletLevel, DEFAULT_WALLET_BANKS, remainingToSpend, auditPlan, applyAudit, spendInfo, debtFreedom, budgetPace, resolveTarget, parseMaliClip, parseSms, splitSms, suggestForSms, smsHash, STORE_KEY, LEGACY_KEY, BANKS, THEMES, uid, round2, sum, isoDate, cycleStart, cycleEnd, shiftCycle, cycleOf, cyclesBetween, defaultSettings, emptyState, seedState, migrateLegacy, normalize, loadState, plannedFor, debtRemaining, goalSaved, itemLine, summarize, health, insights, forecast, KIND_LIST };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);

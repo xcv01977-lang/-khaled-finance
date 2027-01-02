@@ -1264,3 +1264,63 @@ body { background: var(--bg); }
 small.badTxt .money, .payStep .badTxt.money { color: color-mix(in srgb, var(--bad) 70%, var(--text)); } small.badTxt { color: color-mix(in srgb, var(--bad) 70%, var(--text)); }
 .page .subHead { color: color-mix(in srgb, var(--muted) 70%, var(--text)); }
 .payAmt > b.badTxt.money { color: color-mix(in srgb, var(--bad) 65%, var(--text)) !important; }
+
+/* ═════ V14 — «ليل»: أسود مريح ولون ليموني ═════ */
+@font-face{font-family:"Plex";font-weight:400;font-display:swap;src:url(./fonts/plex-ar-400.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F,U+066A-066C}
+@font-face{font-family:"Plex";font-weight:400;font-display:swap;src:url(./fonts/plex-lat-400.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+2212}
+@font-face{font-family:"Plex";font-weight:600;font-display:swap;src:url(./fonts/plex-ar-600.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F,U+066A-066C}
+@font-face{font-family:"Plex";font-weight:600;font-display:swap;src:url(./fonts/plex-lat-600.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+2212}
+@font-face{font-family:"Plex";font-weight:700;font-display:swap;src:url(./fonts/plex-ar-700.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F,U+066A-066C}
+@font-face{font-family:"Plex";font-weight:700;font-display:swap;src:url(./fonts/plex-lat-700.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+2212}
+:root { --bg: #F4F6F1; --bg2: #E9EDE4; --card: #FFFFFF; --card2: #EEF1EA; --text: #141A12; --muted: #515C4C; --line: #E0E5D9; --gTrack: #E4E9DD; --good: #1E6B3A; --warn: #8A5A00; --bad: #B4232F; --accentFg: color-mix(in srgb, var(--accent) 38%, #000); --cta: var(--accent); --shadow: none; --accentBlock: var(--bg); --hero: #171B19; --font: "Plex", -apple-system, "SF Arabic", Tahoma, sans-serif; --fontHead: var(--font); --fontNum: var(--font); --onAccent: #12180A; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0B0D0C; --bg2: #060706; --card: #171B19; --card2: #1F2522; --text: #F2F5F1; --muted: #9AA59D; --line: #272D29; --gTrack: #272D29; --good: #7EE2A0; --warn: #FFC95C; --bad: #FF8A80; --accentFg: color-mix(in srgb, var(--accent) 85%, #fff); --cta: var(--accent); --shadow: none; --accentBlock: var(--bg); --hero: #171B19; } }
+:root[data-theme="dark"] { --bg: #0B0D0C; --bg2: #060706; --card: #171B19; --card2: #1F2522; --text: #F2F5F1; --muted: #9AA59D; --line: #272D29; --gTrack: #272D29; --good: #7EE2A0; --warn: #FFC95C; --bad: #FF8A80; --accentFg: color-mix(in srgb, var(--accent) 85%, #fff); --cta: var(--accent); --shadow: none; --accentBlock: var(--bg); --hero: #171B19; }
+.heroBlock { background: none !important; color: var(--text); padding-bottom: 14px !important; border-radius: 0; border: 0; }
+.heroBlock .hello strong { color: var(--text) !important; }
+.heroBlock .hello small, .heroBlock .cycleName small { color: var(--muted) !important; }
+.heroBlock .iconBtn, .heroBlock .cycleName { background: var(--card) !important; color: var(--text) !important; border: 1px solid var(--line) !important; }
+.heroBlock .cycleName .tag { background: var(--card2) !important; color: var(--text) !important; }
+.ring { position: relative; width: min(236px, 66vw); margin: 0 auto 12px; aspect-ratio: 1; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke: var(--line); stroke-width: 9; }
+.ring .arc { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .6s; }
+:root:not([data-theme="dark"]) .ring .arc { stroke: color-mix(in srgb, var(--accent) 60%, #000); }
+.ring div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring span { font-size: 13px; color: var(--muted); }
+.ring b { font-size: 54px; line-height: 1.15; color: var(--accentFg); }
+.rjTiles { display: flex; gap: 10px; }
+.rjTile { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 10px 14px; min-width: 0; }
+.rjTile.wide { flex: 1.5; }
+.rjLbl { color: var(--muted); }
+.rjBig { margin: 0; }
+.rjBig b { color: var(--text); font-size: 28px; }
+.rjBig small { color: var(--muted); }
+.rjBig.neg b { color: var(--bad); }
+.rjPill { background: var(--card); color: var(--muted); margin-top: 10px; }
+.rjSmart { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; min-height: 44px; }
+.rjSmart.late { background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
+#quick { margin: 0; }
+.rjActs { box-shadow: none; }
+.btn.primary, .pick.on, .step > b, .dChips button.on, .dFab, .fab { color: var(--onAccent) !important; }
+.btn.primary, .pick.on, .dFab, .fab { background: var(--accent) !important; box-shadow: none !important; }
+.card, details.myB, details.tasksD, details.extrasD, .walletsCard, .rjActs { border-radius: 22px; }
+.qSent { font-size: 24px; margin: 4px 0 12px; }
+.qRow { display: flex; align-items: center; gap: 10px; min-height: 58px; }
+.qRow > span { flex: none; }
+.qBlank { font: inherit; font-weight: 700; color: var(--text); background: var(--card); border: 0; border-bottom: 3px solid var(--accent); border-radius: 12px; padding: 4px 14px; min-height: 48px; min-width: 0; }
+:root:not([data-theme="dark"]) .qBlank { border-bottom-color: color-mix(in srgb, var(--accent) 60%, #000); }
+#qAmt { width: 5.6em; text-align: center; font-size: 34px; }
+.qWide { flex: 1; font-size: 18px; }
+#qDate { font-size: 18px; }
+.qPad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; direction: ltr; margin: 10px 0; }
+.qPad button { height: 50px; font-size: 24px; background: var(--card); color: var(--text); border-radius: 14px; touch-action: manipulation; }
+.qPad button:active { background: var(--card2); }
+.wgSteps { padding-inline-start: 22px; line-height: 2; }
+.wgShapes p { margin: 8px 0; }
+.qSent { margin-bottom: 8px; font-size: 22px; }
+.qRow { min-height: 50px; }
+.qBlank { min-height: 44px; }
+.qPad button { height: 46px; }
+#sheetBody .qSmsCard { padding: 8px 12px; margin: 10px 0 0; min-height: 44px; }
+#sheetBody .qSmsCard small { display: none; }
+:root[data-theme="dark"] .badgeDot, :root[data-theme="dark"] .iconBtn .dot { color: #12180A !important; }
