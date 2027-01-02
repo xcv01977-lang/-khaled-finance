@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '14.0.0';
+  const VERSION = '14.1.0';
   const STORE_KEY = 'mali-v9';
   const LEGACY_KEY = 'mali-v4';
 
@@ -537,7 +537,7 @@
       const due = dueDate(s, l.item, sm.cycle);
       const graceEnd = isoDate(new Date(new Date(due + 'T12:00:00').getTime() + GRACE_DAYS * 864e5));
       const overdue = !done && !sm.future && (sm.past || todayStr > graceEnd);
-      return { kind: l.kind, id: l.id, item: l.item, name: l.name, icon: l.item.icon || '', bank: l.bank, planned: l.planned, actual: l.actual, remaining, done, due, overdue, verb: verbs[l.kind], dueSoon: !done && !overdue && !sm.future && !sm.past && todayStr >= due };
+      return { kind: l.kind, id: l.id, item: l.item, name: l.name, icon: l.item.icon || '', bank: l.bank, planned: l.planned, actual: l.actual, remaining, done, due, overdue, lateFrom: isoDate(new Date(new Date(graceEnd + 'T12:00:00').getTime() + 864e5)), verb: verbs[l.kind], dueSoon: !done && !overdue && !sm.future && !sm.past && todayStr >= due };
     });
     const open = items.filter(i => !i.done).sort((a, b) => (b.overdue - a.overdue) || a.due.localeCompare(b.due) || b.remaining - a.remaining);
     return { open, done: items.filter(i => i.done), overdue: open.filter(i => i.overdue), remainingTotal: round2(sum(open, i => i.remaining)), total: items.length };
@@ -545,22 +545,56 @@
 
   /* ───────── تنبيهات ذكية ───────── */
   // أرقام الرئيسية وويدجت الشاشة من مصدر واحد
+  const pad2 = n => String(n).padStart(2, '0');
   function widgetSummary(s, today) {
     const day = isoDate(today);
     const sm = summarize(s, cycleOf(day, s.settings.salaryDay), today);
     const wallets = sm.wallets || [];
     const cash = round2(wallets.reduce((a, w) => a + Math.max(0, w.left), 0) + sm.projectedSurplus);
     const pin = (sm.dailies || []).find(d => d.id === s.settings.pinnedBudget);
-    const allow = pin ? { left: Math.max(0, pin.todayLeft), daily: pin.daily, pinned: true, name: pin.name }
-      : { left: Math.floor(Math.max(0, cash) / Math.max(1, sm.daysToSalary)), daily: Math.floor(Math.max(0, cash) / Math.max(1, sm.daysToSalary)), pinned: false, name: '' };
+    // اليومي ما يتعدى الباقي فعلًا في المحفظة
+    const pinWallet = pin && wallets.find(w => w.id === pin.id);
+    const rest = pinWallet ? Math.max(0, pinWallet.left) : null;
+    const cap = n => (rest === null ? n : Math.min(n, rest));
+    const even = Math.floor(Math.max(0, cash) / Math.max(1, sm.daysToSalary));
+    const allow = pin ? { left: cap(Math.max(0, pin.todayLeft)), daily: pin.daily, rest, pinned: true, name: pin.name }
+      : { left: even, daily: even, rest: null, pinned: false, name: '' };
     const dues = (sm.tasks ? sm.tasks.open : []).filter(i => i.kind !== 'goal' && i.kind !== 'income')
       .sort((a, b) => a.due.localeCompare(b.due) || b.remaining - a.remaining);
     const next = new Date(day + 'T12:00:00');
     next.setDate(next.getDate() + sm.daysToSalary);
+    // صرف آخر ٧ أيام: مع اليومية نحسب بندها بس، وبدونها المتغير والمحافظ
+    const counts = e => pin ? e.kind === 'fixed' && e.ref === pin.id
+      : e.kind === 'variable' || (e.kind === 'fixed' && s.fixed.some(x => x.id === e.ref && isWallet(x)));
+    const week = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() - i);
+      const iso = isoDate(d);
+      week.push(round2(sum(s.entries.filter(e => e.date === iso && counts(e)), e => e.amount)));
+    }
+    // أهم شي الحين: متأخر ← محفظة خلصت ← يوميّك ← دفعة قريبة ← محفظة بتخلص
+    const late = dues.filter(i => i.overdue), empty = wallets.find(w => w.level === 'empty' || w.level === 'over');
+    const soon = dues.find(i => !i.overdue && (new Date(i.due + 'T12:00:00') - new Date(day + 'T12:00:00')) / 864e5 <= 1);
+    const daysLeftCycle = sm.totalDays - sm.elapsed;
+    const running = wallets.map(w => {
+      if ((w.level !== 'ok' && w.level !== 'low') || sm.elapsed < 5 || w.actual < w.planned * 0.5) return null;
+      const short = daysLeftCycle - Math.floor(w.left / (w.actual / sm.elapsed));
+      return short >= 3 ? { w, short } : null;
+    }).find(Boolean);
+    const fm0 = n => Math.round(n).toLocaleString('en-US');
+    const tip = late.length ? { level: 'bad', title: late.length === 1 ? late[0].name : late.length + ' دفعات', big: 'متأخرة', foot: fm0(sum(late, i => i.remaining)) + ' ر.س' }
+      : empty ? { level: 'bad', title: 'محفظة ' + empty.name, big: 'خلصت', foot: 'أي صرف منها تجاوز' }
+        : pin && pin.todayLeft <= -0.5 ? { level: 'warn', title: 'تعديت يوميّك', big: fm0(-pin.todayLeft), foot: 'ر.س فوق المسموح' }
+          : soon ? { level: 'warn', title: soon.name, big: soon.due < day ? 'مستحقة' : soon.due === day ? 'اليوم' : 'بكرة', foot: fm0(soon.remaining) + ' ر.س' }
+            : running ? { level: 'warn', title: running.w.name + ' يخلص قبل الراتب', big: running.short + ' يوم', foot: 'اصرف ' + fm0(Math.floor(running.w.left / Math.max(1, daysLeftCycle))) + ' باليوم ويكفي' }
+              : null;
     return {
+      empty: !sm.totals.income.confirmedPlanned && !sm.totals.income.actual && !s.entries.length && !s.fixed.length,
+      at: pad2(today.getHours()) + ':' + pad2(today.getMinutes()), tip, week, weekLimit: allow.daily,
       day, salaryDay: isoDate(next), daysLeft: sm.daysToSalary, cash, surplus: round2(sm.projectedSurplus), allow,
       wallets: wallets.slice(0, 6).map(w => ({ name: w.name, left: w.left, planned: w.planned })),
-      dues: dues.slice(0, 6).map(i => ({ name: i.name, amount: i.remaining, due: i.due })),
+      dues: dues.slice(0, 6).map(i => ({ name: i.name, amount: i.remaining, due: i.due, lateFrom: i.lateFrom })),
+      lateCount: late.length, lateTotal: round2(sum(late, i => i.remaining)),
       dueCount: dues.length, dueTotal: round2(sum(dues, i => i.remaining))
     };
   }

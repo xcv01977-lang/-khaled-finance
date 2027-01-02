@@ -34,6 +34,10 @@
   const svg = (d, size = 20, w = 1.8) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
 
   let S = C.loadState({ getItem: k => store.get(k) });
+  // مفتاح الويدجت خارج البيانات، عشان التراجع والاسترجاع ما يرجعونه بعد الإيقاف
+  const WG_KEY = 'mali-v9-wgkey';
+  const wgKey = () => store.get(WG_KEY) || '';
+  let wgTimer = null, wgCode = '';   // قبل أي persist عند الإقلاع
   let viewCycle = C.cycleOf(new Date(), S.settings.salaryDay);
   let undoSnap = null;
   // قبل بداية الخطة نفتح على أول دورة فيها، وإلا إذا الدورة الحالية فاضية نفتح على التالية
@@ -192,6 +196,7 @@
     if (S.settings.colors) { S.settings.colorsOld = S.settings.colors; S.settings.colors = { light: {}, dark: {} }; }
     persist();
   }
+  if (S.settings.widgetKey) { if (store.get(WG_KEY) === null) store.set(WG_KEY, S.settings.widgetKey); delete S.settings.widgetKey; persist(); }
   /* ───────── الرسم الرئيسي ───────── */
   let sm;
   function render() {
@@ -658,22 +663,24 @@
 
   /* ───────── صفحة خطة السداد ───────── */
   /* ───────── ويدجت الشاشة (Scriptable) ───────── */
-  let wgTimer = null, wgCode = '';
   function scheduleWidget() {
-    if (!S.settings.widgetKey) return;
+    if (!wgKey()) return;
     clearTimeout(wgTimer); wgTimer = setTimeout(sendWidget, 2500);
   }
   async function sendWidget() {
     clearTimeout(wgTimer); wgTimer = null;
-    const key = S.settings.widgetKey;
+    const key = wgKey();
     if (!key) return false;
+    const data = C.widgetSummary(S, new Date());
+    if (data.empty) return false;              // نسخة فاضية ما تمسح أرقام الويدجت
     try {
-      const r = await fetch('api/widget', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'x-mali-key': key }, body: JSON.stringify({ data: C.widgetSummary(S, new Date()) }) });
+      const r = await fetch('api/widget', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'x-mali-key': key }, body: JSON.stringify({ data }) });
       return r.ok;
     } catch (e) { return false; }
   }
   function widgetPage() {
-    if (!S.settings.widgetKey) return `<p class="note">يعرض المسموح اليوم، ومعك كم، وباقي المحافظ، والجاي عليك على الشاشة الرئيسية وشاشة القفل.</p>
+    if (!wgKey() && C.widgetSummary(S, new Date()).empty) return `<p class="note"><b>ما فيه بيانات في هذي النسخة.</b> الويدجت بيطلع أصفار. افتح «مالي» من المكان اللي فيه أرقامك (أيقونة الشاشة الرئيسية وسفاري كل واحد له تخزينه)، أو استرجع نسختك السحابية من الإعدادات.</p>`;
+    if (!wgKey()) return `<p class="note">يعرض المسموح اليوم، ومعك كم، وباقي المحافظ، والجاي عليك على الشاشة الرئيسية وشاشة القفل.</p>
       <p class="note">عشان يشتغل، تنحفظ هذي الأرقام وأسماء المحافظ والدفعات في الخادم <b>بدون تشفير</b>، ولا يقراها إلا من عنده كود الويدجت.</p>
       <button class="btn primary block" id="wgOn">فعّل الويدجت</button>`;
     return `<ol class="wgSteps"><li>نزّل تطبيق <b>Scriptable</b> من App Store (مجاني).</li>
@@ -693,22 +700,22 @@
   function mountWidget() {
     const again = () => { if (curPage === 'widget') fillPage(); };
     if ($('wgOn')) $('wgOn').onclick = async () => {
-      S.settings.widgetKey = newKey(); persist();
-      if (!await sendWidget()) { delete S.settings.widgetKey; persist(); return toast('ما قدرت أوصل للخادم، جرّب بعد شوي'); }
+      store.set(WG_KEY, newKey());
+      if (!await sendWidget()) { store.set(WG_KEY, ''); return toast('ما قدرت أوصل للخادم، جرّب بعد شوي'); }
       again();
     };
     if (!$('wgCopy')) return;
     // الكود يتجهز قبل الضغط، لأن سفاري ما يسمح بالنسخ بعد انتظار
-    fetch('scriptable.js').then(r => r.ok ? r.text() : '').then(t => { wgCode = t.replace('__URL__', new URL('api/widget', location.href).href).replace('__KEY__', S.settings.widgetKey); }).catch(() => {});
+    fetch('scriptable.js').then(r => r.ok ? r.text() : '').then(t => { wgCode = t.replace('__URL__', new URL('api/widget', location.href).href).replace('__KEY__', wgKey()); }).catch(() => {});
     $('wgCopy').onclick = async () => {
       if (!wgCode) return toast('لحظة وجرّب مرة ثانية');
       try { await navigator.clipboard.writeText(wgCode); toast('انتسخ الكود ✓'); }
       catch (e) { openSheet('كود الويدجت', `<textarea class="input" rows="14" dir="ltr" readonly>${esc(wgCode)}</textarea>`, b => b.querySelector('textarea').select()); }
     };
     $('wgOff').onclick = async () => {
-      try { const r = await fetch('api/widget', { method: 'DELETE', headers: { 'x-mali-key': S.settings.widgetKey } }); if (!r.ok) throw 0; }
+      try { const r = await fetch('api/widget', { method: 'DELETE', headers: { 'x-mali-key': wgKey() } }); if (!r.ok) throw 0; }
       catch (e) { return toast('ما انمسحت من الخادم، جرّب بعد شوي'); }
-      delete S.settings.widgetKey; wgCode = ''; persist(); again(); toast('تم الإيقاف');
+      store.set(WG_KEY, ''); wgCode = ''; again(); toast('تم الإيقاف');
     };
   }
   function payoffPage() {

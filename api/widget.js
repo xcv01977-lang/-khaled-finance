@@ -11,10 +11,14 @@ const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []).map(x => x || {})
 
 // ما ينحفظ إلا الحقول المعروفة
 const clean = d => ({
+  empty: !!d.empty, at: /^\d\d:\d\d$/.test(String(d.at)) ? String(d.at) : '',
+  tip: d.tip ? { level: d.tip.level === 'bad' ? 'bad' : 'warn', title: str(d.tip.title), big: str(d.tip.big), foot: str(d.tip.foot) } : null,
+  week: (Array.isArray(d.week) ? d.week.slice(0, 7) : []).map(num), weekLimit: num(d.weekLimit),
   day: iso(d.day), salaryDay: iso(d.salaryDay), daysLeft: num(d.daysLeft), cash: num(d.cash), surplus: num(d.surplus),
-  allow: d.allow ? { left: num(d.allow.left), daily: num(d.allow.daily), pinned: !!d.allow.pinned, name: str(d.allow.name) } : null,
+  allow: d.allow ? { left: num(d.allow.left), daily: num(d.allow.daily), rest: d.allow.rest == null ? null : num(d.allow.rest), pinned: !!d.allow.pinned, name: str(d.allow.name) } : null,
   wallets: list(d.wallets, 6).map(w => ({ name: str(w.name), left: num(w.left), planned: num(w.planned) })),
-  dues: list(d.dues, 6).map(x => ({ name: str(x.name), amount: num(x.amount), due: iso(x.due) })),
+  dues: list(d.dues, 6).map(x => ({ name: str(x.name), amount: num(x.amount), due: iso(x.due), lateFrom: iso(x.lateFrom) })),
+  lateCount: num(d.lateCount), lateTotal: num(d.lateTotal),
   dueCount: num(d.dueCount), dueTotal: num(d.dueTotal)
 });
 
