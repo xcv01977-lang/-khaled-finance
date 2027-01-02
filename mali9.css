@@ -1263,3 +1263,4 @@ body { background: var(--bg); }
 .payAmt > b.plainTxt { color: var(--text); }
 small.badTxt .money, .payStep .badTxt.money { color: color-mix(in srgb, var(--bad) 70%, var(--text)); } small.badTxt { color: color-mix(in srgb, var(--bad) 70%, var(--text)); }
 .page .subHead { color: color-mix(in srgb, var(--muted) 70%, var(--text)); }
+.payAmt > b.badTxt.money { color: color-mix(in srgb, var(--bad) 65%, var(--text)) !important; }

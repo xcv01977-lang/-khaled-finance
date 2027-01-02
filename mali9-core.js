@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '13.5.0';
+  const VERSION = '13.6.0';
   const STORE_KEY = 'mali-v9';
   const LEGACY_KEY = 'mali-v4';
 
@@ -456,7 +456,7 @@
     }).filter(Boolean).sort((a, b) => (b.id === s.settings.pinnedBudget) - (a.id === s.settings.pinnedBudget)) : [];
     sm.wallets = sm.lines.fixed.filter(l => isWallet(l.item)).map(l => { const id = l.id; return l ? Object.assign({ id, name: l.name, planned: l.planned, actual: l.actual }, walletLevel(l.planned, l.actual)) : null; }).filter(w => w && w.planned > 0);
     sm.health = health(s, sm);
-    sm.insights = insights(s, sm, today);
+    sm.insights = insights(s, sm, today || new Date());
     sm.banks = bankDistribution(s, sm);
     sm.split = splitPlan(s, sm, today);
     // تنبيهات التقسيمة المهمة تظهر مع باقي التنبيهات (الجرس)
@@ -558,6 +558,29 @@
     if (sm.tasks && sm.tasks.overdue.length) {
       const od = sm.tasks.overdue;
       out.push({ level: 'bad', icon: '⏰', title: `${od.length} ${od.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}`, text: od.slice(0, 4).map(i => `${i.name} ${fmtN(i.remaining)}`).join('، ') + (od.length > 4 ? '…' : '') + '. إذا دفعتها علّمها تم، وإذا نسيتها ادفعها.', action: { type: 'tasks' } });
+    }
+    if (sm.cycle === sm.current) {
+      // قبل الاستحقاق: دفعات خلال ٣ أيام، مجمعة حسب اليوم (تحويلات الأهداف ما تنحسب)
+      const t0 = new Date(isoDate(today) + 'T12:00:00');
+      const inDays = due => Math.round((new Date(due + 'T12:00:00') - t0) / 864e5);
+      const soon = new Map();
+      for (const i of (sm.tasks ? sm.tasks.open : [])) {
+        if (i.overdue || i.kind === 'goal' || i.kind === 'income') continue;
+        const n = inDays(i.due);
+        if (n >= 0 && n <= 3) soon.set(n, [...(soon.get(n) || []), i]);
+      }
+      for (const [n, list] of [...soon].sort((a, b) => a[0] - b[0])) {
+        const when = n === 0 ? 'اليوم' : n === 1 ? 'بكرة' : n === 2 ? 'بعد يومين' : 'بعد ٣ أيام';
+        out.push({ level: n <= 1 ? 'bad' : 'warn', icon: '📅', title: `${when}: ${list.length === 1 ? list[0].name : list.length + ' دفعات'} · ${fmtN(round2(sum(list, i => i.remaining)))} ر.س`, text: list.slice(0, 4).map(i => `${i.name} ${fmtN(i.remaining)}`).join('، '), action: { type: 'tasks' } });
+      }
+      // قبل ما تخلص المحفظة: بنفس سرعة الصرف، متى تفضى؟ (بعد ٥ أيام من الدورة ونص المحفظة)
+      const daysLeft = sm.totalDays - sm.elapsed;
+      for (const w of (sm.wallets || [])) {
+        if (w.level !== 'ok' || sm.elapsed < 5 || w.actual < w.planned * 0.5) continue;
+        const lasts = Math.floor(w.left / (w.actual / sm.elapsed));
+        const short = daysLeft - lasts;
+        if (short >= 3) out.push({ level: 'warn', icon: '⏳', title: `«${w.name}» ممكن يخلص قبل الراتب بـ ${short} يوم`, text: `باقي ${fmtN(w.left)} ر.س. عشان يكفي، لا تتعدى ${fmtN(Math.floor(w.left / daysLeft))} باليوم.`, action: { type: 'open', kind: 'fixed', id: w.id } });
+      }
     }
     if (T.variable.actual > 0 && sm.planSurplus > 0 && T.variable.actual > sm.planSurplus * 0.6) out.push({ level: 'warn', icon: '🧾', title: 'المصاريف المتغيرة أكلت الفائض', text: `صرفت ${fmtN(T.variable.actual)} خارج الخطة من فائض مخطط ${fmtN(sm.planSurplus)}.` });
     // أهداف بموعد وتمويل غير كافٍ

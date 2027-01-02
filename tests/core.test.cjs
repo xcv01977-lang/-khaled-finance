@@ -805,4 +805,22 @@ t('تقرير الدورة: الأرقام والمقارنة بنفس عدد ا
   assert.strictEqual(C.report(s, '2026-09', new Date('2026-10-29T10:00:00')).prev, null);
 });
 
+t('تنبيه قبل الاستحقاق وقبل ما تخلص المحفظة', () => {
+  const s = C.emptyState();
+  s.income = [{ id: 'i-salary', name: 'الراتب', amount: 10000, confirmed: true, bank: '', startCycle: '2026-10' }];
+  s.fixed = [
+    { id: 'f-house', name: 'البيت', amount: 1000, bank: '', flexible: false, wallet: true, startCycle: '2026-10', endCycle: '' },
+    { id: 'f-net', name: 'النت', amount: 300, bank: '', flexible: false, dueDay: 7, startCycle: '2026-10', endCycle: '' }
+  ];
+  s.entries = [{ id: 'a', kind: 'fixed', ref: 'f-house', amount: 600, date: '2026-10-30', note: '' }];
+  const at = d => C.summarize(s, '2026-10', new Date(d + 'T10:00:00')).insights;
+  const soon = at('2026-11-06').find(x => x.icon === '📅');
+  assert.ok(soon.title.startsWith('بكرة: النت') && soon.level === 'bad');
+  assert.ok(!at('2026-11-01').some(x => x.icon === '📅'));   // باقي أكثر من ٣ أيام
+  const run = at('2026-11-06').find(x => x.icon === '⏳');     // ٦٠٠ في ١١ يوم، والباقي ٤٠٠ ما يكفي
+  assert.ok(run && run.title.includes('البيت'), JSON.stringify(run));
+  s.entries[0].amount = 200;
+  assert.ok(!at('2026-11-06').some(x => x.icon === '⏳'));
+});
+
 console.log(`\n${n} اختبار ناجح`);
