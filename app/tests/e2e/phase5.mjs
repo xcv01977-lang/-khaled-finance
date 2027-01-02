@@ -32,7 +32,7 @@ assert.match(await dialog.textContent(), /500/); // 4 × 125 still to pay
 await closeSheet();
 
 // it shows up in upcoming payments and comes off the budget
-await page.click('summary:has-text("المدفوعات القادمة")');
+await page.locator('details:not([open]) > summary', { hasText: "المدفوعات القادمة" }).click({ timeout: 1000 }).catch(() => {}); // already open when something is overdue
 const row = page.locator("li", { hasText: "نون" });
 assert.match(await row.textContent(), /دفعة 1 من 4/);
 await row.getByRole("button", { name: "دفعت" }).click();

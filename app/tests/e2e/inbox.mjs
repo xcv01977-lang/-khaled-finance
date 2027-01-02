@@ -23,8 +23,8 @@ const openInbox = async () => {
 const paste = async (text) => {
   await page.fill("#paste", text);
   await page.click('button:has-text("حلّل وسجّل")');
-  await page.waitForSelector('[role="status"]');
-  return (await page.locator('[role="status"]').textContent()).trim();
+  await page.waitForSelector('[role="dialog"] [role="status"]');
+  return (await page.locator('[role="dialog"] [role="status"]').textContent()).trim();
 };
 const closeSheet = () => page.keyboard.press("Escape");
 

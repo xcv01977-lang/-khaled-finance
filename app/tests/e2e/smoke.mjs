@@ -47,7 +47,7 @@ await page.waitForSelector("text=تعديل عملية", { state: "detached" });
 assert.equal(await allowed(), before, "deleting restores the allowance");
 
 // 4. paying a commitment marks it paid and can be undone
-await page.click('summary:has-text("المدفوعات القادمة")');
+await page.locator('details:not([open]) > summary', { hasText: "المدفوعات القادمة" }).click({ timeout: 1000 }).catch(() => {}); // already open when something is overdue
 await page.locator("li", { hasText: "تابي" }).getByRole("button", { name: "دفعت" }).click();
 await page.waitForSelector('li:has-text("تابي") >> text=مدفوعة');
 await page.locator("li", { hasText: "تابي" }).getByRole("button", { name: "تراجع" }).click();

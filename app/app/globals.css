@@ -18,13 +18,13 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     --bg: #f6f4ef; --card: #ffffff; --soft: #efece4; --fg: #1a1d2e; --mut: #5a5f76;
-    --line: #e2e0d8; --acc: #d98410; --acc-text: #8f5200; --onacc: #2a1a00; --ok: #12875a; --bad: #d23b3b;
+    --line: #e2e0d8; --acc: #d98410; --acc-text: #8f5200; --onacc: #2a1a00; --ok: #12875a; --bad: #c22f2f;
     color-scheme: light;
   }
 }
 :root[data-theme="light"] {
   --bg: #f6f4ef; --card: #ffffff; --soft: #efece4; --fg: #1a1d2e; --mut: #5a5f76;
-  --line: #e2e0d8; --acc: #d98410; --acc-text: #8f5200; --onacc: #2a1a00; --ok: #12875a; --bad: #d23b3b;
+  --line: #e2e0d8; --acc: #d98410; --acc-text: #8f5200; --onacc: #2a1a00; --ok: #12875a; --bad: #c22f2f;
   color-scheme: light;
 }
 
