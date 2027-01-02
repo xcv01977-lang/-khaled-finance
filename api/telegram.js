@@ -77,7 +77,8 @@ function matches(x, r) {
   if (r.city && norm(x.city) !== norm(r.city)) return false;
   const isPlate = /لوحه مميزه|لوحات/.test(tags) || /^\W*(?:للبيع )?لوح/.test(norm(x.title));
   if (r.plate) {
-    if (!isPlate && !/لوح/.test(norm(x.title))) return false;
+    // «لوحة أم» حقت الكمبيوتر وأمثالها مو لوحة سيارة
+    if (!/لوحه مميزه|لوحات/.test(tags) && !(/لوح/.test(norm(x.title)) && /خصوصي|نقل|ابشر|سياره|ارقام/.test(text))) return false;
     if (/تشليح|(^|\s)مكينه/.test(text)) return false;
   } else {
     if (isPlate) return false;

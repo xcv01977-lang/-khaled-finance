@@ -15,6 +15,7 @@ assert.ok(!bot.matches(x('لوحة ثلاثية', ['حراج السيارات', 
 assert.ok(bot.matches(x('لوحة ح ب ق 123', ['لوحة مميزه']), p('لوحة ثلاثية')));
 assert.strictEqual(bot.price(x('لوحة', [], 'المطلوب 15,000 ورسوم النقل 150 ريال'), []).value, 15000);
 assert.strictEqual(bot.price(x('جيب 2009', [], 'السوم 0508651998 وصل 158'), []).som, null);
+assert.ok(!bot.matches(x('لوحة أم ASUS ثنائية', ['أجهزة']), p('لوحة ثنائية')));
 
 const env = { TELEGRAM_BOT_TOKEN: 't', TELEGRAM_SECRET: 's', TELEGRAM_OWNER_ID: '7' };
 const ad = (id, title, comments) => ({ id, title, bodyTEXT: '', price: null, commentCount: comments, city: 'الرياض', updateDate: id, URL: `11${id}/x/`, tags: ['حراج السيارات'], imagesList: [] });
