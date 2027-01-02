@@ -16,6 +16,11 @@ assert.ok(bot.matches(x('لوحة ح ب ق 123', ['لوحة مميزه']), p('ل
 assert.strictEqual(bot.price(x('لوحة', [], 'المطلوب 15,000 ورسوم النقل 150 ريال'), []).value, 15000);
 assert.strictEqual(bot.price(x('جيب 2009', [], 'السوم 0508651998 وصل 158'), []).som, null);
 assert.ok(!bot.matches(x('لوحة أم ASUS ثنائية', ['أجهزة']), p('لوحة ثنائية')));
+assert.strictEqual(p('ابي لوحة ثنائية سعرها من 1000 الى 100000 ريال').q, '');
+assert.strictEqual(p('وش فيه لوحات ثلاثية السعر من 5 الاف الين 50 الف').q, '');
+assert.ok(!bot.matches(x('نشتري لوحات ثنائي', ['لوحة مميزه']), p('لوحة ثنائية')));
+const talk = bot.summarize({ authorUsername: 'a' }, [{ body: 'كم؟', authorUsername: 'b' }, { body: ':: الرد محذوف ::', authorUsername: 'c' }, { body: 'تم البيع', authorUsername: 'a' }]);
+assert.deepStrictEqual([talk.sold, talk.buyers, talk.count], [true, ['كم؟'], 3]);
 
 const env = { TELEGRAM_BOT_TOKEN: 't', TELEGRAM_SECRET: 's', TELEGRAM_OWNER_ID: '7' };
 const ad = (id, title, comments) => ({ id, title, bodyTEXT: '', price: null, commentCount: comments, city: 'الرياض', updateDate: id, URL: `11${id}/x/`, tags: ['حراج السيارات'], imagesList: [] });
