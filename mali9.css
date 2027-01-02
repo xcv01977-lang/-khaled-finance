@@ -1258,3 +1258,4 @@ body { background: var(--bg); }
 .payAmt > b { color: color-mix(in srgb, var(--good) 78%, var(--text)); }
 .spSeason small, .spSeason small .num { color: color-mix(in srgb, var(--muted) 70%, var(--text)); }
 .tGrp .chip.bad { color: color-mix(in srgb, var(--bad) 65%, var(--text)); }
+.tGrp.late b, .tGrp.late, .pageTasks .task.late .tBody b, .task.late .tBody b { color: color-mix(in srgb, var(--bad) 80%, var(--text)); }
