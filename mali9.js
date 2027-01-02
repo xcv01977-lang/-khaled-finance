@@ -651,7 +651,7 @@
     const taskIcon = i => i.icon ? esc(i.icon) : TASK_EMOJI(i);
     const row = i => {
       const ex = tExpand === i.kind + ':' + i.id, part = i.actual > 0 && i.actual < i.planned;
-      return `<div class="task ${i.overdue ? 'late' : ''} ${ex ? 'ex' : ''}" data-k="${i.kind}" data-id="${esc(i.id)}">
+      return `<div class="task ${i.overdue && !(page && i.kind === 'goal') ? 'late' : ''} ${ex ? 'ex' : ''}" data-k="${i.kind}" data-id="${esc(i.id)}">
         <span class="swipeBg" aria-hidden="true">✓ ${i.verb} كامل</span>
         <div class="tMain">
           <button class="tick" data-full aria-label="${i.verb} كامل"><i></i></button>
@@ -680,7 +680,9 @@
       let items = T.open;
       if (tDay) items = T.open.filter(i => i.due === tDay || (tDay === t0 && i.overdue));
       const groups = [];
-      const late = items.filter(i => i.overdue); if (late.length) groups.push(['late', `اليوم · ${dayFmt(new Date(t0 + 'T12:00:00'))} <span class="chip bad">${late.length} متأخرة</span>`, late]);
+      // الفواتير والأقساط المتأخرة أولًا بالأحمر، وتحويلات الأهداف تحتها بهدوء
+      const late = items.filter(i => i.overdue && i.kind !== 'goal'); if (late.length) groups.push(['late', `اليوم · ${dayFmt(new Date(t0 + 'T12:00:00'))} <span class="chip bad">${late.length} متأخرة</span>`, late]);
+      const lateGoals = items.filter(i => i.overdue && i.kind === 'goal'); if (lateGoals.length) groups.push(['goals', 'تحويلات الأهداف', lateGoals]);
       const byDue = new Map(); items.filter(i => !i.overdue).forEach(i => { if (!byDue.has(i.due)) byDue.set(i.due, []); byDue.get(i.due).push(i); });
       [...byDue.keys()].sort().forEach(d => groups.push([d === t0 ? 'today' : 'next', `${d === t0 ? 'اليوم · ' : ''}${dayFmt(new Date(d + 'T12:00:00'))}${d > t0 ? ' · قادم' : ''}`, byDue.get(d)]));
       const body = groups.length ? groups.map(([k, label, rows]) => `<div class="tGrp ${k}"><span>${label}</span><b class="num money">${plain(C.sum(rows, i => i.remaining))}</b></div>${rows.map(row).join('')}`).join('') : '<div class="empty">ما فيه مهام في هذا اليوم</div>';
@@ -1886,11 +1888,20 @@
       ['الدخل', S.income.map(x => ({ kind: 'income', id: x.id, name: x.name }))]
     ].filter(g => g[1].length);
     let pick = { kind: 'variable', id: '' };
+    // الظاهر أولًا: المتغير والمحافظ وأكثر ٤ بنود تسجّل عليها، والباقي مطوي
+    const key = i => i.kind + ':' + i.id;
+    const all = groups.flatMap(g => g[1]), used = new Map();
+    for (const e of S.entries) if (e.kind !== 'income') { const k = e.kind + ':' + (e.ref || ''); used.set(k, (used.get(k) || 0) + 1); }
+    const main = new Set(['variable:', ...sm.lines.fixed.filter(l => C.isWallet(l.item)).map(l => 'fixed:' + l.id)]);
+    all.filter(i => !main.has(key(i)) && used.has(key(i))).sort((a, b) => used.get(key(b)) - used.get(key(a))).slice(0, 4).forEach(i => main.add(key(i)));
+    const chips = items => `<div class="pickList">${items.map(i => `<button class="pick ${i.kind === 'variable' ? 'on' : ''}" data-k="${i.kind}" data-id="${esc(i.id)}">${esc(i.name)}</button>`).join('')}</div>`;
+    const rest = groups.map(([g, items]) => [g, items.filter(i => !main.has(key(i)))]).filter(g => g[1].length);
     const html = `
       <button class="gl qSmsCard" id="qSms"><span class="qIc">📩</span><span><b>الصق رسالة البنك</b><small>أقرأ المبلغ والتاجر وأقترح البند</small></span><span class="chip p">لصق</span></button>
       <div class="gl qAmtBox"><small>أو اكتب المبلغ</small><input class="input bigInput" id="qAmt" inputmode="decimal" placeholder="0.00" autofocus></div>
       <div id="qSug"></div>
-      ${groups.map(([g, items]) => `<div class="groupLbl">${g}</div><div class="pickList">${items.map(i => `<button class="pick ${i.kind === 'variable' ? 'on' : ''}" data-k="${i.kind}" data-id="${esc(i.id)}">${esc(i.name)}</button>`).join('')}</div>`).join('')}
+      <div class="groupLbl">من وين؟</div>${chips(all.filter(i => main.has(key(i))))}
+      ${rest.length ? `<details class="qMore"><summary>كل البنود</summary>${rest.map(([g, items]) => `<div class="groupLbl">${g}</div>${chips(items)}`).join('')}</details>` : ''}
       <div style="height:10px"></div>
       <div class="two"><label class="field"><span>التاريخ</span><input class="input" type="date" id="qDate" value="${defaultDate()}"></label><label class="field" id="qBankF"><span>البنك</span><select class="input" id="qBank">${bankOptions('')}</select></label></div>
       <label class="field"><span>وصف</span><input class="input" id="qNote" placeholder="مثلاً: بقالة، مطعم، صيانة…"></label>
@@ -1910,6 +1921,7 @@
           const e = sug[+b.dataset.i];
           pick = { kind: e.kind, id: e.ref || '' };
           body.querySelectorAll('.pick').forEach(p => p.classList.toggle('on', p.dataset.k === pick.kind && p.dataset.id === pick.id));
+          const on = body.querySelector('.qMore .pick.on'); if (on) on.closest('details').open = true;
           $('qBankF').style.display = pick.kind === 'variable' ? '' : 'none';
           if (!$('qAmt').value) $('qAmt').value = e.amount;
           if (e.note) $('qNote').value = e.note;
