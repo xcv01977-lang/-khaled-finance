@@ -1022,7 +1022,7 @@
     });
   }
   /* ───────── الرئيسية: «وش لازم أدفع؟» و«ماشي على الخطة؟» و«تحديث مقترح» ───────── */
-  function renderHomeCards() { renderProposals(); renderHomeHero(); renderQuick(); renderHomeTasks(); }
+  function renderHomeCards() { renderProposals(); renderHomeHero(); renderQuick(); renderTrack(); renderHomeTasks(); renderHomeGoals(); }
   // «معك»: كم تقدر تصرف لين الراتب = الباقي في المحافظ + الفائض
   function homeNums() {
     const T = sm.tasks || { open: [] };
@@ -1049,6 +1049,63 @@
     const when = sm.future ? 'مع الراتب' : firstDue < t ? 'مستحق الحين' : firstDue === t ? 'اليوم' : firstDue === addDaysISO(t, 1) ? 'بكرة' : dayFmt(new Date(firstDue + 'T12:00:00'));
     if (due.length > 2) return { cls: '', html: `📌 ${when}: ${due.length} دفعات من الراتب · <b>${sumDue}</b>` };
     return { cls: '', html: `📌 ${when}: ${esc(due.map(i => i.name).join(' و'))} · <b>${sumDue}</b>` };
+  }
+  // مراقبة الشهر بسطر: كم صرفت من محافظك والمتغير، وكم مضى من الشهر
+  function renderTrack() {
+    const box = $('track');
+    const wallets = sm.wallets || [];
+    const planned = C.sum(wallets, w => w.planned);
+    if (sm.cycle !== sm.current || sm.past || !planned || !sm.totalDays) { box.innerHTML = ''; return; }
+    const spent = C.sum(wallets, w => w.actual), money = Math.round(spent / planned * 100), time = Math.round(sm.elapsed / sm.totalDays * 100);
+    const over = wallets.filter(w => w.level === 'over' || w.level === 'empty');
+    const [cls, text] = over.length ? ['bad', `خلصت ${over.map(w => w.name).join(' و')} — أي صرف منها تجاوز`]
+      : money > time + 10 ? ['warn', 'تصرف أسرع من أيام الشهر، هدّي شوي'] : ['good', 'صرفك ماشي مع الشهر'];
+    const line = (name, pct, c) => `<div class="trkLine"><span>${name}</span><div class="bar"><i style="width:${Math.min(100, pct)}%;background:var(--${c})"></i></div><b class="num">${pct}%</b></div>`;
+    box.innerHTML = `<button class="trk" id="trkBtn"><b class="trkT ${cls}">${esc(text)}</b>${line('صرفت', money, cls === 'good' ? 'good' : cls)}${line('مضى', time, 'muted')}</button>`;
+    $('trkBtn').onclick = () => openPage('wallets');
+  }
+  function renderHomeGoals() {
+    const box = $('homeGoals');
+    const goals = sm.cycle === sm.current ? C.goalTracker(S, new Date()).filter(g => g.status !== 'done') : [];
+    const P = S.debts.length ? C.payoffPlan(S, sm.current, new Date()) : null;
+    if (!goals.length && !(P && P.freeDate)) { box.innerHTML = ''; return; }
+    const m = c => monthName(c, { month: 'long', year: 'numeric' });
+    const word = g => g.status === 'late' ? `<em class="bad">ما تلحق موعدها — تحتاج ${plain(g.need)} بالشهر</em>`
+      : g.status === 'idle' ? '<em>بدون مخصص شهري</em>' : `<em class="good">تكمل ${m(g.finish)}</em>`;
+    box.innerHTML = `<div class="rjSec"><div class="rjHead"><b>أهدافك</b><button class="rjMore" id="hgAll">الكل ‹</button></div>
+      ${P && P.freeDate ? `<button class="goalRow" id="hgDebt"><span class="gIc">🏁</span><span class="gT"><b>تخلص ديونك ${m(P.freeDate)}</b><em>باقي <span class="num money">${plain(P.totalRemaining)}</span> ر.س</em></span></button>` : ''}
+      ${goals.slice(0, 3).map(g => `<button class="goalRow" data-goal="${esc(g.id)}"><span class="gIc">${esc(g.icon)}</span><span class="gT"><b>${esc(g.name)} <small class="num">${g.pct}%</small></b><span class="bar"><i style="width:${g.pct}%"></i></span><em><span class="num money">${plain(g.saved)}</span> من <span class="num money">${plain(g.target)}</span></em>${word(g)}</span></button>`).join('')}
+      <button class="btn block mini" id="hgWhat">🤔 لو أخذت قسط جديد؟</button></div>`;
+    $('hgAll').onclick = () => openPage('goals');
+    $('hgWhat').onclick = () => openPage('whatif');
+    if ($('hgDebt')) $('hgDebt').onclick = () => openPage('payoff');
+    box.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => openItem('goal', b.dataset.goal));
+  }
+  let whatAmt = '', whatMonths = '6';
+  function whatIfResult() {
+    const amt = toNum(whatAmt);
+    if (!(amt > 0)) return '<div class="empty">اكتب المبلغ، وأوريك أثره على رواتبك الجاية</div>';
+    const W = C.whatIf(S, amt, toNum(whatMonths), new Date());
+    const m = c => monthName(c, { month: 'long', year: 'numeric' });
+    return `<div class="wiVerdict ${W.deficits ? 'bad' : 'good'}">${W.deficits ? `⚠️ لا تاخذه: بيصير عندك عجز ابتداءً من ${m(W.first)} (${W.deficits} من ${W.rows.length} رواتب)` : `✓ تقدر: ما يصير عجز، وأقل فائض ${plain(W.worst)}`}</div>
+      <p class="note">القسط <b class="num money">${plain(W.installment)}</b> ر.س بالشهر، من الراتب الجاي، وبدون رسوم أو أرباح.</p>
+      <div class="wiRow head"><span>الراتب</span><span>قبل</span><span>بعد</span></div>
+      ${W.rows.map(r => `<div class="wiRow"><span>${m(r.cycle)}</span><span class="num money">${plain(r.before)}</span><b class="num money ${r.after < 0 ? 'badTxt' : ''}">${plain(r.after)}</b></div>`).join('')}`;
+  }
+  function mountWhatIf(el) {
+    el.innerHTML = `<div class="two"><label class="field"><span>المبلغ كامل</span><input class="input bigInput" id="wiAmt" inputmode="decimal" placeholder="0" value="${esc(whatAmt)}"></label><label class="field"><span>على كم شهر</span><input class="input bigInput" id="wiMonths" inputmode="numeric" value="${esc(whatMonths)}"></label></div><div id="wiOut">${whatIfResult()}</div>`;
+    const update = () => { whatAmt = $('wiAmt').value; whatMonths = $('wiMonths').value; $('wiOut').innerHTML = whatIfResult(); };
+    $('wiAmt').oninput = update; $('wiMonths').oninput = update;
+  }
+  // تسجيل دفع كامل، وتقدر تتراجع
+  function payNow(items) {
+    if (!items.length) return;
+    snapshot();
+    for (const i of items) {
+      S.closed[viewCycle] = S.closed[viewCycle] || {}; S.closed[viewCycle][i.id] = true;
+      S.entries.push({ id: C.uid(), kind: i.kind, ref: i.id, amount: C.round2(i.remaining), date: defaultDate(), note: '' });
+    }
+    commit(items.length === 1 ? `تم: ${items[0].name} ${plain(items[0].remaining)}` : `تم تسجيل ${items.length} دفعات`, { undo: true });
   }
   function renderHomeHero() {
     const box = $('homeHero');
@@ -1095,12 +1152,18 @@
     box.innerHTML = `<details class="rjSec rjFold" ${payOpen() ? 'open' : ''}>
       <summary class="rjHead"><span class="rjFoldT"><span class="rjBadge ${late ? 'late' : ''}" aria-label="${list.length} دفعة">${late ? '!' : ''}${list.length}</span><b>مدفوعات قادمة</b></span>
         <span class="rjFoldS"><small class="num money">${plain(T.remainingTotal)}</small><span class="chev">‹</span></span></summary>
-      <div class="rjList">${top.length ? top.map(i => { const [w, cls] = dueWord(i); return `<button class="rjItem" data-k="${i.kind}" data-id="${esc(i.id)}"><span class="rjIc">${icon(i)}</span><span class="rjT"><b>${esc(i.name)}</b><small>${i.kind === 'goal' ? 'خطتك · ' : ''}${esc((bankById(i.bank) || {}).name || 'بدون جهة')}</small></span><span class="rjA"><b class="money">${plain(i.remaining)}</b><small class="${cls}">${w}</small></span></button>`; }).join('')
+      <div class="rjList">${top.length ? top.map(i => { const [w, cls] = dueWord(i); return `<div class="rjRow"><button class="rjTick" data-paynow data-k="${i.kind}" data-id="${esc(i.id)}" aria-label="${i.verb} ${esc(i.name)}"></button><button class="rjItem" data-k="${i.kind}" data-id="${esc(i.id)}"><span class="rjIc">${icon(i)}</span><span class="rjT"><b>${esc(i.name)}</b><small>${i.kind === 'goal' ? 'خطتك · ' : ''}${esc((bankById(i.bank) || {}).name || 'بدون جهة')}</small></span><span class="rjA"><b class="money">${plain(i.remaining)}</b><small class="${cls}">${w}</small></span></button></div>`; }).join('')
         : '<div class="empty">كل دفعات هالدورة مدفوعة ✓</div>'}
+      ${late >= 2 ? `<button class="btn primary block" id="htPayLate">دفعت كل المتأخر (${late}) · ${plain(C.sum(list.filter(i => i.overdue), i => i.remaining))}</button>` : ''}
       <button class="rjMore" id="htAll">${list.length > 4 ? `+ ${list.length - 4} ثانية · ` : ''}عرض الكل (${list.length}) ‹</button></div></details>`;
     const det = box.querySelector('details');
     det.addEventListener('toggle', () => store.set('mali-v9-payopen', det.open ? '1' : '0'));
     $('htAll').onclick = () => openPage('tasks');
+    box.querySelectorAll('[data-paynow]').forEach(b => b.onclick = () => payNow(list.filter(i => i.kind === b.dataset.k && i.id === b.dataset.id)));
+    if ($('htPayLate')) $('htPayLate').onclick = () => {
+      const due = list.filter(i => i.overdue);
+      if (confirm(`تأكيد: دفعت ${due.length} دفعات متأخرة بمجموع ${plain(C.sum(due, i => i.remaining))} ر.س؟`)) payNow(due);
+    };
     box.querySelectorAll('.rjItem').forEach(b => b.onclick = () => { tExpand = b.dataset.k + ':' + b.dataset.id; openPage('tasks'); });
   }
   // تحديث مقترح للخطة: يعرض الفرق، وما ينطبق إلا باعتماد المستخدم
@@ -1422,6 +1485,7 @@
         body: () => sumLine(T.debtsFixed.actual, T.debtsFixed.planned, 'المسدد') + (L.debtsFixed.map(l => rowHTML(l, debtExtra(l))).join('') || '<div class="empty">لا توجد قروض</div>') + addBtn('debt', '+ قرض', 'fixed') },
       { key: 'report', icon: '🗓️', title: 'تقرير الشهر', sub: 'ملخص الدورة والمقارنة', menuOnly: true, body: reportPage },
       { key: 'widget', icon: '📱', title: 'ويدجت الشاشة', sub: 'أرقامك بدون ما تفتح التطبيق', menuOnly: true, mount: el => { el.innerHTML = widgetPage(); mountWidget(); } },
+      { key: 'whatif', icon: '🤔', title: 'لو أخذت قسط؟', sub: 'أثره على رواتبك الجاية', menuOnly: true, mount: mountWhatIf },
       { key: 'payoff', icon: '🏁', title: 'خطة السداد', sub: 'متى تخلص ديونك', menuOnly: true, body: payoffPage },
       { key: 'goals', icon: '🎯', title: 'الأهداف', a: T.goals.actual, p: T.goals.planned, state: tileState(L.goals),
         body: () => sumLine(T.goals.actual, T.goals.planned, 'المحوّل') + (L.goals.map(l => rowHTML(l, goalExtra(l))).join('') || '<div class="empty">ما فيه مخصصات أهداف هذه الدورة</div>')
