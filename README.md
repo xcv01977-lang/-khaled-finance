@@ -64,9 +64,8 @@
 ترسل له «لوحة ثنائية تحت 15 الف» ويرد بالإعلانات والأسعار والسوم.
 
 1. في تيليجرام كلّم `@BotFather` ← `/newbot` وانسخ الرمز.
-2. في Vercel ← Settings ← Environment Variables: `TELEGRAM_BOT_TOKEN` (الرمز) و`TELEGRAM_SECRET` (كلمة سر طويلة من اختيارك، حروف إنجليزية وأرقام)، ثم أعد النشر.
-3. افتح في المتصفح (بدّل القيم):
-   `https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<موقعك>/api/telegram&secret_token=<SECRET>`
-4. أرسل للبوت أي رسالة، يرد برقمك. ضيفه باسم `TELEGRAM_OWNER_ID` وأعد النشر.
+2. في Vercel ← Settings ← Environment Variables أضف `TELEGRAM_BOT_TOKEN` (الرمز)، ثم Redeploy.
+3. افتح `https://<موقعك>/api/telegram?setup` مرة وحدة.
+4. أرسل للبوت رسالة. **أول من يراسله يصير صاحبه** (ينحفظ في Upstash). بدون تخزين يرد برقمك وتضيفه باسم `TELEGRAM_OWNER_ID`.
 
-الرمز وكلمة السر ما ينكتبون في الكود ولا في أي محادثة. الاختبار: `node tests/telegram.test.cjs`.
+الرمز ما ينكتب في الكود ولا في أي محادثة. الاختبار: `node tests/telegram.test.cjs`.

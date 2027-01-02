@@ -25,5 +25,21 @@ async function run(from, secret = 's') {
   assert.ok(ok.sent[0].includes('السوم 12,000') && ok.sent[0].includes('/11' + '1/x/') && !ok.sent[0].includes('تم البيع'));
   assert.deepStrictEqual((await run(8)).sent, ['هذا بوت خاص.']);
   assert.deepStrictEqual(await run(7, 'x'), { code: 401, sent: [] });
+  // متغير واحد: الربط يولد كلمة السر، وأول مرسل يصير صاحب البوت
+  let hook, owner;
+  const one = { TELEGRAM_BOT_TOKEN: 't', KV_REST_API_URL: 'https://kv', KV_REST_API_TOKEN: 'k', VERCEL_PROJECT_PRODUCTION_URL: 'x.app' };
+  const fetch = async (url, o) => {
+    const b = JSON.parse(o.body);
+    if (url.includes('setWebhook')) { hook = b; return { ok: true, json: async () => ({ ok: true }) }; }
+    if (url.startsWith('https://kv')) { owner = owner || b[0][2]; return { ok: true, json: async () => [{}, { result: owner }] }; }
+    hook.sent.push(b.text); return { ok: true };
+  };
+  const res = { setHeader() {}, end() {} };
+  await bot({ method: 'GET', url: '/api/telegram?setup', headers: {} }, res, { env: one, fetch });
+  assert.strictEqual(hook.url, 'https://x.app/api/telegram');
+  hook.sent = [];
+  const say = from => bot({ method: 'POST', headers: { 'x-telegram-bot-api-secret-token': hook.secret_token }, body: { message: { text: '/start', from: { id: from }, chat: { id: from, type: 'private' } } } }, res, { env: one, fetch });
+  await say(7); await say(8);
+  assert.ok(hook.sent[0].startsWith('أرسل لي') && hook.sent[1] === 'هذا بوت خاص.');
   console.log('telegram: ok');
 })().catch(e => { console.error(e); process.exit(1); });

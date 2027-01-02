@@ -1,5 +1,7 @@
 // بوت تيليجرام لحراج: ترسل له طلبك ويرد بالإعلانات وأسعارها وسومها.
-// المتغيرات في Vercel: TELEGRAM_BOT_TOKEN و TELEGRAM_SECRET و TELEGRAM_OWNER_ID
+// يكفي متغير واحد في Vercel: TELEGRAM_BOT_TOKEN، ثم افتح /api/telegram?setup مرة وحدة.
+// أول من يراسل البوت يصير صاحبه (ينحفظ في Upstash). TELEGRAM_OWNER_ID يغني عن التخزين.
+const crypto = require('crypto');
 const HARAJ = 'https://graphql.haraj.com.sa/';
 const FIELDS = 'id title bodyTEXT price{formattedPrice} commentCount city updateDate URL';
 const SEARCH = `query($q:String!,$p:Int){r:search(search:$q,page:$p){items{${FIELDS}}}}`;
@@ -90,14 +92,45 @@ function format(req, ads) {
   return `نتائج «${req.q}»${req.max ? ` تحت ${money(req.max)}` : ''}${req.city ? ` في ${req.city}` : ''}:\n\n${rows.join('\n\n')}\n\nالأرقام من كلام البائع والتعليقات، تأكد منها قبل ما تشتري.`;
 }
 
+const sha = t => crypto.createHash('sha256').update(t).digest('hex');
+
+// يرجع رقم صاحب البوت، ويحجزه لأول مرسل. بدون تخزين يرجع null
+async function claimOwner(id, env, fetcher) {
+  const pick = re => env[Object.keys(env).find(k => re.test(k) && env[k] && !/READ_ONLY/i.test(k))] || '';
+  let url = pick(/REST_API_URL$|REDIS_REST_URL$/i), token = pick(/REST_API_TOKEN$|REDIS_REST_TOKEN$/i);
+  const m = pick(/(^|_)(REDIS_URL|KV_URL)$/i).match(/^rediss?:\/\/[^:]*:([^@]+)@([^:/]+\.upstash\.io)/i);
+  if (m) { url = url || 'https://' + m[2]; token = token || decodeURIComponent(m[1]); }
+  if (!url || !token) return null;
+  const key = 'mali:tg:owner:' + sha(env.TELEGRAM_BOT_TOKEN).slice(0, 16);
+  const r = await fetcher(url.replace(/\/$/, '') + '/multi-exec', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify([['SET', key, String(id), 'NX'], ['GET', key]]),
+  });
+  if (!r.ok) throw new Error('storage ' + r.status);
+  return (await r.json())[1].result;
+}
+
 module.exports = async (req, res, deps = {}) => {
   const env = deps.env || process.env;
   const fetcher = deps.fetch || fetch;
   res.setHeader('Cache-Control', 'no-store');
   const done = code => { res.statusCode = code; res.end(); };
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_SECRET) return done(503);
+  const say = (code, text) => { res.setHeader('Content-Type', 'text/plain; charset=utf-8'); res.statusCode = code; res.end(text); };
+  if (!env.TELEGRAM_BOT_TOKEN) return say(503, 'TELEGRAM_BOT_TOKEN ناقص. ضيفه في Vercel ثم Redeploy.');
+  const secret = env.TELEGRAM_SECRET || sha('haraj:' + env.TELEGRAM_BOT_TOKEN);
+  if (req.method === 'GET' && /[?&]setup(=|&|$)/.test(req.url || '')) {
+    const host = env.VERCEL_PROJECT_PRODUCTION_URL || req.headers.host;
+    try {
+      const r = await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: `https://${host}/api/telegram`, secret_token: secret, allowed_updates: ['message'] }),
+      });
+      const out = await r.json();
+      return out.ok ? say(200, 'تم الربط ✅ ارجع لتيليجرام وأرسل للبوت أي رسالة.') : say(502, 'تيليجرام رفض الربط، تأكد من الرمز.');
+    } catch (e) { return say(502, 'ما قدرت أوصل لتيليجرام، جرّب مرة ثانية.'); }
+  }
   if (req.method !== 'POST') return done(405);
-  if (req.headers['x-telegram-bot-api-secret-token'] !== env.TELEGRAM_SECRET) return done(401);
+  if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return done(401);
   const msg = req.body && req.body.message;
   if (!msg || !msg.text || msg.chat.type !== 'private') return done(200);
   const send = text => fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -105,8 +138,9 @@ module.exports = async (req, res, deps = {}) => {
     body: JSON.stringify({ chat_id: msg.chat.id, text, link_preview_options: { is_disabled: true } }),
   });
   try {
-    if (!env.TELEGRAM_OWNER_ID) await send(`رقمك: ${msg.from.id}\nضيفه في Vercel باسم TELEGRAM_OWNER_ID وأعد النشر.`);
-    else if (String(msg.from.id) !== String(env.TELEGRAM_OWNER_ID)) await send('هذا بوت خاص.');
+    const owner = env.TELEGRAM_OWNER_ID || await claimOwner(msg.from.id, env, fetcher);
+    if (!owner) await send(`رقمك: ${msg.from.id}\nضيفه في Vercel باسم TELEGRAM_OWNER_ID وأعد النشر.`);
+    else if (String(msg.from.id) !== String(owner)) await send('هذا بوت خاص.');
     else {
       const request = parseRequest(msg.text);
       if (msg.text.startsWith('/') || !request.q) await send(HELP);
