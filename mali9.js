@@ -680,7 +680,7 @@
   }
   function widgetPage() {
     if (!wgKey() && C.widgetSummary(S, new Date()).empty) return `<p class="note"><b>ما فيه بيانات في هذي النسخة.</b> الويدجت بيطلع أصفار. افتح «مالي» من المكان اللي فيه أرقامك (أيقونة الشاشة الرئيسية وسفاري كل واحد له تخزينه)، أو استرجع نسختك السحابية من الإعدادات.</p>`;
-    if (!wgKey()) return `<p class="note">يعرض المسموح اليوم، ومعك كم، وباقي المحافظ، والجاي عليك على الشاشة الرئيسية وشاشة القفل.</p>
+    if (!wgKey()) return `<p class="note">يعرض المسموح اليوم، وباقي كل محفظة، والجاي عليك على الشاشة الرئيسية وشاشة القفل.</p>
       <p class="note">عشان يشتغل، تنحفظ هذي الأرقام وأسماء المحافظ والدفعات في الخادم <b>بدون تشفير</b>، ولا يقراها إلا من عنده كود الويدجت.</p>
       <button class="btn primary block" id="wgOn">فعّل الويدجت</button>`;
     return `<ol class="wgSteps"><li>نزّل تطبيق <b>Scriptable</b> من App Store (مجاني).</li>
@@ -690,7 +690,7 @@
       <li>اضغط مطولًا على الويدجت ← تعديل ← Script: <b>مالي</b>.</li></ol>
       <button class="btn primary block" id="wgCopy">انسخ الكود</button>
       <div class="subHead">الأشكال</div>
-      <div class="wgShapes"><p><b>صغير</b>: المسموح اليوم. واكتب في خانة Parameter: <b>2</b> لـ«معك»، أو <b>3</b> لـ«الجاي عليك».</p>
+      <div class="wgShapes"><p><b>صغير</b>: المسموح اليوم. واكتب في خانة Parameter: <b>2</b> لـ«محافظك»، أو <b>3</b> لـ«الجاي عليك».</p>
       <p><b>وسط</b>: المحافظ. واكتب <b>دفعات</b> للدفعات الجاية.</p>
       <p><b>كبير</b>: الكل.</p>
       <p><b>شاشة القفل</b>: دائري ومستطيل وسطر.</p></div>
@@ -1023,13 +1023,11 @@
   }
   /* ───────── الرئيسية: «وش لازم أدفع؟» و«ماشي على الخطة؟» و«تحديث مقترح» ───────── */
   function renderHomeCards() { renderProposals(); renderHomeHero(); renderQuick(); renderTrack(); renderHomeTasks(); renderHomeGoals(); }
-  // «معك»: كم تقدر تصرف لين الراتب = الباقي في المحافظ + الفائض
   function homeNums() {
     const T = sm.tasks || { open: [] };
     const sv = sm.past ? sm.recordedNet : sm.projectedSurplus;
-    const walletsLeft = C.round2((sm.wallets || []).reduce((a, w) => a + Math.max(0, w.left), 0));
     const owe = T.open.filter(i => i.kind !== 'goal'), plan = T.open.filter(i => i.kind === 'goal');
-    return { sv, owe, plan, withYou: C.round2(walletsLeft + sv), oweSum: C.sum(owe, i => i.remaining), planSum: C.sum(plan, i => i.remaining) };
+    return { sv, owe, plan, oweSum: C.sum(owe, i => i.remaining), planSum: C.sum(plan, i => i.remaining) };
   }
   const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return C.isoDate(d); };
   function dueWord(i) {
@@ -1114,14 +1112,12 @@
     const sl = smartLine();
     const W = live ? C.widgetSummary(S, new Date()) : null;
     const signed = n => (n < 0 ? '-' : '') + plain(Math.abs(n));
-    const label = sm.past ? 'بقى معك من هالدورة' : sm.future ? 'معك بالخطة لهالدورة' : 'معك تصرفه لين الراتب';
     // الحلقة: لليومية = الباقي من يوميّك، وبدونها = الباقي من أيام الدورة
     const ratio = !W ? 0 : W.allow.pinned ? (W.allow.daily ? W.allow.left / W.allow.daily : 0) : (sm.totalDays ? W.daysLeft / sm.totalDays : 0);
     const ring = W ? `<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" stroke-dasharray="${(Math.min(1, Math.max(0, ratio)) * 326.7).toFixed(1)} 400"/></svg>
       <div><span>${W.allow.pinned ? 'باقي لك اليوم' : 'مسموح اليوم'}</span><b class="num money">${plain(W.allow.left)}</b><span>ر.س · باقي <strong>${sm.daysToSalary}</strong> يوم</span></div></div>` : '';
     box.innerHTML = `${ring}<div class="rjTiles">
-      <div class="rjTile wide"><span class="rjLbl">${label}</span><div class="rjBig ${N.withYou < 0 ? 'neg' : ''}"><b class="num money">${signed(N.withYou)}</b><small>ر.س</small></div></div>
-      ${live ? `<div class="rjTile"><span class="rjLbl">${N.sv < -0.009 ? 'عجز' : 'فائض'}</span><div class="rjBig ${N.sv < -0.009 ? 'neg' : ''}"><b class="num money">${plain(Math.abs(N.sv))}</b></div></div>` : ''}</div>
+      <div class="rjTile"><span class="rjLbl">${sm.past ? 'صافي هالدورة' : N.sv < -0.009 ? 'عجز الخطة' : 'فائض الخطة'}</span><div class="rjBig ${N.sv < -0.009 ? 'neg' : ''}"><b class="num money">${plain(Math.abs(N.sv))}</b><small>ر.س</small></div></div></div>
       ${sm.future ? '<span class="rjPill"><span>الدورة ما بدأت</span></span>' : ''}
       ${sl ? `<button class="rjSmart ${sl.cls}" id="rjSmart">${sl.html}</button>` : ''}`;
     if ($('rjSmart')) $('rjSmart').onclick = () => openPage('tasks');
@@ -1589,7 +1585,7 @@
         <div class="pSplit"><i style="width:${pc(owe)}%;background:var(--bad)"></i><i style="width:${pc(plan)}%;background:var(--info)"></i><i style="width:${pc(mine)}%;background:var(--good)"></i></div>
         <div class="hRow"><span class="hName"><b><i class="hDot" style="background:var(--bad)"></i>عليك · ${pc(owe)}٪</b><small>الفواتير والأقساط</small></span><b class="num money">${plain(owe)}</b></div>
         <div class="hRow"><span class="hName"><b><i class="hDot" style="background:var(--info)"></i>خطتك · ${pc(plan)}٪</b><small>الأهداف والمواسم</small></span><b class="num money">${plain(plan)}</b></div>
-        <div class="hRow"><span class="hName"><b><i class="hDot" style="background:var(--good)"></i>معك · ${pc(mine)}٪</b><small>المحافظ والفائض</small></span><b class="num money">${plain(mine)}</b></div></div>
+        <div class="hRow"><span class="hName"><b><i class="hDot" style="background:var(--good)"></i>المحافظ والفائض · ${pc(mine)}٪</b></span><b class="num money">${plain(mine)}</b></div></div>
       ${P.seasons.length ? `<div class="gl pCard"><div class="pHead"><b>المواسم</b><small>بالهجري</small></div><div class="spSeasons scroller">${P.seasons.map(seasonCard).join('')}</div></div>` : ''}
       ${emHTML}
       ${note ? `<button class="gl pCard pNote ${note.level}" id="pMon"><div class="pHead"><b>المراقب</b><small>كل الملاحظات ‹</small></div><span><b>${esc(note.title)}</b><small>${esc(note.text || '')}</small></span></button>` : ''}`;
