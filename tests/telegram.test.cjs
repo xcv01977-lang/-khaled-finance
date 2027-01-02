@@ -41,5 +41,10 @@ async function run(from, secret = 's') {
   const say = from => bot({ method: 'POST', headers: { 'x-telegram-bot-api-secret-token': hook.secret_token }, body: { message: { text: '/start', from: { id: from }, chat: { id: from, type: 'private' } } } }, res, { env: one, fetch });
   await say(7); await say(8);
   assert.ok(hook.sent[0].startsWith('أرسل لي') && hook.sent[1] === 'هذا بوت خاص.');
+  // التخزين خربان: لازم يرد ولا يسكت
+  hook.sent = [];
+  await bot({ method: 'POST', headers: { 'x-telegram-bot-api-secret-token': hook.secret_token }, body: { message: { text: 'هلا', from: { id: 7 }, chat: { id: 7, type: 'private' } } } }, res,
+    { env: one, fetch: async (url, o) => url.startsWith('https://kv') ? { ok: false, status: 401 } : fetch(url, o) });
+  assert.ok(hook.sent[0].startsWith('رقمك: 7'));
   console.log('telegram: ok');
 })().catch(e => { console.error(e); process.exit(1); });

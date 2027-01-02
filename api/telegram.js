@@ -95,19 +95,30 @@ function format(req, ads) {
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 
 // يرجع رقم صاحب البوت، ويحجزه لأول مرسل. بدون تخزين يرجع null
-async function claimOwner(id, env, fetcher) {
+const ownerKey = env => 'mali:tg:owner:' + sha(env.TELEGRAM_BOT_TOKEN).slice(0, 16);
+async function redis(commands, env, fetcher) {
   const pick = re => env[Object.keys(env).find(k => re.test(k) && env[k] && !/READ_ONLY/i.test(k))] || '';
   let url = pick(/REST_API_URL$|REDIS_REST_URL$/i), token = pick(/REST_API_TOKEN$|REDIS_REST_TOKEN$/i);
   const m = pick(/(^|_)(REDIS_URL|KV_URL)$/i).match(/^rediss?:\/\/[^:]*:([^@]+)@([^:/]+\.upstash\.io)/i);
   if (m) { url = url || 'https://' + m[2]; token = token || decodeURIComponent(m[1]); }
   if (!url || !token) return null;
-  const key = 'mali:tg:owner:' + sha(env.TELEGRAM_BOT_TOKEN).slice(0, 16);
   const r = await fetcher(url.replace(/\/$/, '') + '/multi-exec', {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify([['SET', key, String(id), 'NX'], ['GET', key]]),
+    body: JSON.stringify(commands),
   });
   if (!r.ok) throw new Error('storage ' + r.status);
-  return (await r.json())[1].result;
+  return r.json();
+}
+async function claimOwner(id, env, fetcher) {
+  const out = await redis([['SET', ownerKey(env), String(id), 'NX'], ['GET', ownerKey(env)]], env, fetcher);
+  return out && out[1].result;
+}
+// قراءة فقط، ما تحجز البوت لأحد
+async function claimOwnerCheck(env, fetcher) {
+  try {
+    const out = await redis([['GET', ownerKey(env)]], env, fetcher);
+    return !out ? 'غير مربوط' : out[0].result ? 'يشتغل، البوت له صاحب' : 'يشتغل، ما أحد حجز البوت';
+  } catch (e) { return 'خطأ ' + e.message; }
 }
 
 module.exports = async (req, res, deps = {}) => {
@@ -129,6 +140,15 @@ module.exports = async (req, res, deps = {}) => {
       return out.ok ? say(200, 'تم الربط ✅ ارجع لتيليجرام وأرسل للبوت أي رسالة.') : say(502, 'تيليجرام رفض الربط، تأكد من الرمز.');
     } catch (e) { return say(502, 'ما قدرت أوصل لتيليجرام، جرّب مرة ثانية.'); }
   }
+  // فحص: وش يقول تيليجرام عن الربط (بدون أي أسرار)
+  if (req.method === 'GET' && /[?&]status(=|&|$)/.test(req.url || '')) {
+    try {
+      const r = await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getWebhookInfo`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const i = (await r.json()).result || {};
+      const storage = env.TELEGRAM_OWNER_ID ? 'غير مطلوب' : await claimOwnerCheck(env, fetcher);
+      return say(200, `الرابط: ${i.url || 'غير مربوط'}\nرسائل معلقة: ${i.pending_update_count || 0}\nآخر خطأ: ${i.last_error_message || 'لا يوجد'}\nالتخزين: ${storage}`);
+    } catch (e) { return say(502, 'ما قدرت أوصل لتيليجرام.'); }
+  }
   if (req.method !== 'POST') return done(405);
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return done(401);
   const msg = req.body && req.body.message;
@@ -138,7 +158,8 @@ module.exports = async (req, res, deps = {}) => {
     body: JSON.stringify({ chat_id: msg.chat.id, text, link_preview_options: { is_disabled: true } }),
   });
   try {
-    const owner = env.TELEGRAM_OWNER_ID || await claimOwner(msg.from.id, env, fetcher);
+    let owner = env.TELEGRAM_OWNER_ID;
+    if (!owner) owner = await claimOwner(msg.from.id, env, fetcher).catch(e => { console.error('telegram storage:', e.message); return null; });
     if (!owner) await send(`رقمك: ${msg.from.id}\nضيفه في Vercel باسم TELEGRAM_OWNER_ID وأعد النشر.`);
     else if (String(msg.from.id) !== String(owner)) await send('هذا بوت خاص.');
     else {
@@ -151,7 +172,7 @@ module.exports = async (req, res, deps = {}) => {
         await send(reply);
       }
     }
-  } catch (e) { console.error('telegram send failed'); }
+  } catch (e) { console.error('telegram failed:', e.name); }
   done(200);
 };
 Object.assign(module.exports, { parseRequest, search, format });
