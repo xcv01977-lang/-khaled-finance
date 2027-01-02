@@ -2,13 +2,13 @@
 // يكفي متغير واحد في Vercel: TELEGRAM_BOT_TOKEN، ثم افتح /api/telegram?setup مرة وحدة.
 // أول من يراسل البوت يصير صاحبه (ينحفظ في Upstash). TELEGRAM_OWNER_ID يغني عن التخزين.
 const crypto = require('crypto');
+const secretary = require('./_secretary.js');
 const HARAJ = 'https://graphql.haraj.com.sa/';
 const FIELDS = 'id title bodyTEXT price{formattedPrice} commentCount city updateDate URL tags imagesList authorUsername';
 const SEARCH = `query($q:String!,$p:Int){r:search(search:$q,page:$p){items{${FIELDS}}}}`;
 const TAG = `query($q:String!,$p:Int){r:posts(tag:$q,page:$p,limit:30){items{${FIELDS}}}}`;
 const COMMENTS = 'query($id:Int!,$p:Int){r:comments(postId:$id,page:$p){items{body authorUsername} pageInfo{hasNextPage}}}';
 const CITIES = ['الرياض', 'جده', 'جدة', 'مكه', 'مكة', 'المدينه', 'المدينة', 'الشرقيه', 'الشرقية', 'الدمام', 'القصيم', 'أبها', 'الطايف', 'الطائف', 'تبوك', 'حائل', 'جيزان', 'نجران', 'الباحة', 'الجوف', 'ينبع'];
-const HELP = 'أرسل لي وش تدور، مثل:\n• لوحة ثنائية من 10 الى 20 الف\n• سيارة لوحتها ثلاثة أرقام\n• لكزس 2015 في الرياض تحت 60 الف\nوبعدها أرسل «زيادة» وأعطيك غيرها.';
 const BATCH = 6;
 const COUNT = { 1: /احادي|رقم واحد/, 2: /ثنايي|ثنائي|رقمين/, 3: /ثلاثي|ثلاث[هة]? ?ارقام|ثلاث[هة] ?ارقام|3 ?ارقام/, 4: /رباعي|اربع[هة]? ?ارقام|4 ?ارقام/ };
 const COUNT_WORDS = /(^|\s)(?:احادي[هة]?|ثنا[ئي]ي?[هة]?|ثلاثي[هة]?|رباعي[هة]?|رقمين|(?:رقم واحد)|(?:ثلاث[هة]?|اربع[هة]?|3|4)\s*[اأ]رقام)(?=\s|$)/g;
@@ -22,7 +22,9 @@ const PRICE = {
   last: `(?:[اآ]خر\\s*(?:سعر|حد|شي)|الحد|حدها|حدي|نهائي)\\s*(?:ب|:)?\\s*${NUM}`,
   asking: `(?:السعر|سعرها|سعره|بسعر|المطلوب|مطلوب|للبيع\\s*ب)\\s*(?:ب|:)?\\s*${NUM}`,
 };
-const found = (texts, kind) => texts.flatMap(t => [...digits(t).matchAll(new RegExp(PRICE[kind], 'gi'))].map(m => amount(m[1], m[2])));
+const found = (texts, kind) => texts.flatMap(t => [...digits(t).matchAll(new RegExp(PRICE[kind], 'gi'))]
+  .filter(m => !/ممشا|ممشي|ممشى|عداد|ماشي/.test(m.input.slice(Math.max(0, m.index - 15), m.index)))
+  .map(m => amount(m[1], m[2])));
 // «15,000 ريال» بدون كلمة قبلها، إلا رسوم النقل والتجديد
 const riyals = t => [...digits(t).matchAll(new RegExp(`${NUM}\\s*ريال`, 'gi'))]
   .filter(m => !/رسوم|استمار|نقل|تجديد|فحص|تامين|تأمين/.test(m.input.slice(Math.max(0, m.index - 25), m.index)))
@@ -68,7 +70,7 @@ function hasCount(text, n) {
 }
 
 // إعلانات القطع تنحذف من نتائج السيارات إلا لو طلبتها
-const PARTS = /تشليح|قطع غيار|مكينه|(^|\s)قير|شمعه|شمعات|مروحه|اصطب|صدام|جنوط|اكسسوار|شاشه/;
+const PARTS = /تشليح|قطع غيار|مكينه|(^|\s)قير|شمعه|شمعات|مروحه|وجهيه|وجهيات|كشاف|رفرف|كبوت|مرايه|طبلون|رديتر|كمبروسر|دركسون|اصطب|صدام|جنوط|اكسسوار|شاشه/;
 function matches(x, r) {
   const text = norm(`${x.title} ${x.bodyTEXT || ''}`);
   const tags = norm((x.tags || []).join(' '));
@@ -87,10 +89,12 @@ function matches(x, r) {
     if (r.car && !/سيارات/.test(tags)) return false;
   }
   if (r.count && (r.car ? !(/لوح/.test(text) && hasCount(text, r.count)) : !hasCount(text, r.count))) return false;
-  return norm(r.q).split(' ').filter(Boolean).every(w => (text + ' ' + tags).includes(w));
+  // في السيارات: كلمات الطلب لازم تكون في العنوان أو القسم، مو مجرد ذكر بالوصف
+  const where = r.plate || r.car ? text + ' ' + tags : norm(x.title) + ' ' + tags;
+  return norm(r.q).split(' ').filter(Boolean).every(w => where.includes(w));
 }
 
-function price(x, comments) {
+function price(x, comments, mine = comments) {
   const own = [x.title, x.bodyTEXT], all = [...own, ...comments];
   const listed = Number(digits(x.price && x.price.formattedPrice).replace(/,/g, '')) || 0;
   const som = found(all, 'som');
@@ -98,12 +102,14 @@ function price(x, comments) {
   const fix = v => (v && v < 100 ? v * 1000 : v || null);
   const p = {
     asking: fix(listed > 1 ? listed : found(own, 'asking').pop() || own.flatMap(riyals).pop()),
-    last: fix(found(all, 'last').pop()),
+    last: fix(found([...own, ...mine], 'last').pop()),
     som: fix(som.length ? Math.max(...som) : null),
   };
   // نشيل الأرقام غير المنطقية: أرقام جوال، أو ممشى وموديل (لوحة أقل من 500، سيارة أقل من 2000)
   const low = /لوح/.test(norm(x.title)) ? 500 : 2000;
   for (const k of ['asking', 'last', 'som']) if (p[k] < low || p[k] > 5000000) p[k] = null;
+  // سوم أقل بكثير من سعر البائع غالبًا على قطعة أو على اللوحة بس
+  if (p.asking && p.som < p.asking * 0.4) p.som = null;
   p.value = p.asking || p.last || p.som;
   return p;
 }
@@ -123,7 +129,9 @@ function summarize(x, list) {
   const visible = list.filter(c => !HIDDEN.test(c.body));
   const mine = visible.filter(c => c.authorUsername === x.authorUsername);
   const others = visible.filter(c => c.authorUsername !== x.authorUsername);
+  const said = norm(mine.map(c => c.body).join(' '));
   return {
+    status: /موجود|متوفر|للحين|باقي/.test(said) ? 'البائع يقول موجود' : '',
     count: list.length,
     sold: mine.some(c => /تم البيع|انباعت|انتهي البيع|مباعه/.test(norm(c.body))),
     seller: mine.length ? short(mine[mine.length - 1].body) : '',
@@ -142,6 +150,7 @@ async function search(r, fetcher) {
     : r.plate ? [`${words} لوحة ${r.count ? countName[r.count] : ''}`, r.count > 2 ? `لوحة ${r.count} ارقام` : 'لوحة مميزة']
     : [words || 'سيارة للبيع'];
   const jobs = queries.flatMap(q => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(p => [SEARCH, q.replace(/\s+/g, ' ').trim(), p]));
+  if (!r.plate) jobs.push(...words.split(' ').filter(w => w && !/^\d+$/.test(w)).slice(0, 2).flatMap(w => [1, 2, 3, 4].map(p => [TAG, w, p])));
   if (r.plate) jobs.push(...[1, 2, 3].map(p => [TAG, 'لوحات مميزة', p]));
   const pages = [];
   await pool(jobs.map((j, i) => [j, i]), 10, async ([[query, q, p], i]) => {
@@ -157,7 +166,8 @@ async function search(r, fetcher) {
     const list = a.raw.commentCount ? await readComments(a.id, fetcher).catch(() => null) : [];
     if (!list) { a.unread = true; return; }
     a.talk = summarize(a.raw, list);
-    Object.assign(a, price(a.raw, list.filter(c => !HIDDEN.test(c.body)).map(c => c.body)));
+    const visible = list.filter(c => !HIDDEN.test(c.body));
+    Object.assign(a, price(a.raw, visible.map(c => c.body), visible.filter(c => c.authorUsername === a.raw.authorUsername).map(c => c.body)));
   });
   const live = ads.filter(a => !a.talk || !a.talk.sold);
   ads.length = 0;
@@ -178,7 +188,7 @@ function caption(a, mid) {
   const vs = diff === null ? '' : Math.abs(diff) <= 10 ? '\n⚖️ قريب من متوسط المعروض' : `\n${diff < 0 ? '🟢 أقل' : '🔴 أعلى'} من متوسط المعروض ${Math.abs(diff)}%`;
   const t = a.talk;
   const talk = a.unread ? '💬 ما قدرت أقرا التعليقات' : !t || !t.count ? '💬 ما فيه تعليقات'
-    : [`💬 ${t.count} تعليق`, t.seller && `البائع: ${t.seller}`, t.buyers.length && `الناس: ${t.buyers.join(' | ')}`].filter(Boolean).join('\n');
+    : [`💬 ${t.count} تعليق${t.status ? ' · ✅ ' + t.status : ''}`, t.seller && `البائع: ${t.seller}`, t.buyers.length && `الناس: ${t.buyers.join(' | ')}`].filter(Boolean).join('\n');
   const days = a.raw && Math.max(0, Math.floor((Date.now() / 1000 - a.raw.updateDate) / 86400));
   const age = days === undefined ? '' : ` · ${days ? `قبل ${days} يوم` : 'اليوم'}`;
   return `${String(a.title).trim().slice(0, 100)}\n📍 ${a.city || '-'}${age}\n💰 ${prices || 'ما فيه سعر مكتوب'}${vs}\n${talk}\nhttps://haraj.com.sa/${a.url}`.slice(0, 1020);
@@ -266,6 +276,17 @@ module.exports = async (req, res, deps = {}) => {
       return out.ok ? say(200, 'تم الربط ✅ ارجع لتيليجرام وأرسل للبوت أي رسالة.') : say(502, 'تيليجرام رفض الربط، تأكد من الرمز.');
     } catch (e) { return say(502, 'ما قدرت أوصل لتيليجرام، جرّب مرة ثانية.'); }
   }
+  // يناديه GitHub Actions وكرون Vercel. ما يرسل إلا المستحق، وكل شي مرة وحدة
+  if (req.method === 'GET' && /[?&]tick(=|&|$)/.test(req.url || '')) {
+    try {
+      const store = commands => redis(commands, env, fetcher);
+      const owner = env.TELEGRAM_OWNER_ID || await store([['GET', ownerKey(env)]]).then(o => o && o[0].result);
+      const sendTo = (chat_id, text) => fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id, text }),
+      });
+      return say(200, 'tick ' + await secretary.tick({ sendTo, env, redis: store, owner }));
+    } catch (e) { return say(500, 'tick failed'); }
+  }
   // فحص: وش يقول تيليجرام عن الربط (بدون أي أسرار)
   if (req.method === 'GET' && /[?&]status(=|&|$)/.test(req.url || '')) {
     try {
@@ -276,8 +297,9 @@ module.exports = async (req, res, deps = {}) => {
       const write = await redis([['SET', 'mali:tg:ping', '1', 'EX', '60']], env, fetcher)
         .then(o => !o ? 'غير مربوط' : o[0].error ? 'خطأ ' + o[0].error.slice(0, 80) : 'تمام').catch(e => 'خطأ ' + e.message);
       const haraj = await gql(SEARCH, { q: 'لوحة', p: 1 }, fetcher).then(x => 'تمام (' + x.length + ')').catch(e => 'خطأ ' + e.message);
+      const feed = await secretary.news('السعودية', fetcher).then(x => 'تمام (' + x.length + ')').catch(e => 'خطأ ' + e.message);
       const last = await redis([['GET', 'mali:tg:trace']], env, fetcher).then(o => (o && o[0].result) || 'لا يوجد').catch(() => 'غير معروف');
-      return say(200, `الرابط: ${i.url || 'غير مربوط'}\nرسائل معلقة: ${i.pending_update_count || 0}\nآخر خطأ: ${i.last_error_message || 'لا يوجد'}\nالتخزين: ${storage}\nالبوت: @${(me.result || {}).username || '?'}\nالكتابة: ${write}\nحراج: ${haraj}\nآخر رسالة: ${last}`);
+      return say(200, `الرابط: ${i.url || 'غير مربوط'}\nرسائل معلقة: ${i.pending_update_count || 0}\nآخر خطأ: ${i.last_error_message || 'لا يوجد'}\nالتخزين: ${storage}\nالبوت: @${(me.result || {}).username || '?'}\nالكتابة: ${write}\nحراج: ${haraj}\nالأخبار: ${feed}\nآخر رسالة: ${last}`);
     } catch (e) { return say(502, 'ما قدرت أوصل لتيليجرام.'); }
   }
   if (req.method !== 'POST') return done(405);
@@ -302,9 +324,9 @@ module.exports = async (req, res, deps = {}) => {
     if (!owner) owner = await claimOwner(msg.from.id, env, fetcher).catch(e => { console.error('telegram storage:', e.message); return null; });
     if (!owner) await send(`رقمك: ${msg.from.id}\nضيفه في Vercel باسم TELEGRAM_OWNER_ID وأعد النشر.`);
     else if (String(msg.from.id) !== String(owner)) await send('هذا بوت خاص.');
-    else {
+    else if (!await secretary.handle(msg.text, { send, env, fetcher, chat: msg.chat.id, redis: c => redis(c, env, fetcher) })) {
       const request = parseRequest(msg.text);
-      if (msg.text.startsWith('/') || !(request.more || request.q || request.plate || request.car)) await send(HELP);
+      if (msg.text.startsWith('/') || !(request.more || request.q || request.plate || request.car)) await send(secretary.HELP);
       else await answer(msg.text, request, { send, api, env, fetcher });
     }
   } catch (e) { console.error('telegram failed:', e.name); await trace('خطأ: ' + e.name + ' ' + String(e.message).slice(0, 80)); }

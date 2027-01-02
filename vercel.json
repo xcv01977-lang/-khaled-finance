@@ -91,6 +91,14 @@
     {
       "path": "/api/weekly",
       "schedule": "0 6 * * 4"
+    },
+    {
+      "path": "/api/telegram?tick=am",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/telegram?tick=pm",
+      "schedule": "0 15 * * *"
     }
   ]
 }

@@ -1,0 +1,13 @@
+# يصحّي بوت تيليجرام كل 10 دقايق عشان يرسل الأذكار والتذكيرات المستحقة
+name: bot-tick
+on:
+  schedule:
+    - cron: '3-53/10 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -sS --max-time 60 'https://maliv1.vercel.app/api/telegram?tick'
