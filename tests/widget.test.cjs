@@ -102,7 +102,8 @@ async function run(json, family, param = '', today = '2026-11-06') {
     assert.ok((await run(j, 'medium')).includes('باقي على الراتب'));
     assert.ok((await run(j, 'medium', 'مربعات')).includes('البيت'));
     assert.ok((await run(j, 'small', '1')).includes('مسموح اليوم'));
-    assert.ok((await run(j, 'small', '2')).includes('معك لين الراتب'));
+    assert.ok((await run(j, 'small', '2')).includes('البيت  600'));
+    for (const a of [['small'], ['small', '1'], ['small', '2'], ['medium'], ['medium', 'دفعات'], ['large'], ['accessoryInline'], ['accessoryRectangular']]) assert.ok(!(await run(j, ...a)).includes('معك'), a.join(' '));
     assert.ok((await run(j, 'small', '3')).includes('النت | بكرة'));
     assert.ok((await run(j, 'medium', 'محافظ')).includes('البيت'));
     assert.ok((await run(j, 'medium', 'دفعات')).includes('بكرة | النت'));

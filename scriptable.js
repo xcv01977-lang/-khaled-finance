@@ -186,10 +186,9 @@ function centered(box, str, size, color, bold) {
   word(r, str, size, color, bold);
   r.addSpacer();
 }
-// أعمدة من اليمين: المحافظ، ثم معك، ثم الدفعة (المتأخرة أو الجاية) بلون مميز
+// أعمدة من اليمين: المحافظ، ثم الدفعة (المتأخرة أو الجاية) بلون مميز
 function columns(box, v, width) {
   const list = v.d.wallets.slice(0, 3).map(x => ({ name: short(x.name), value: n0(x.left), hot: x.left < 0 }));
-  list.push({ name: 'معك', value: n0(v.d.cash), hot: v.d.cash < 0 });
   const next = v.dues[0];
   if (v.lateCount) list.push({ name: 'متأخر', value: n0(v.lateTotal), hot: true });
   else if (next) list.push({ name: short(next.name), value: n0(next.amount), hot: next.when === 'اليوم' || next.when === 'بكرة' || next.when === 'مستحقة' });
@@ -224,8 +223,8 @@ function classic(w, v, family) {
     headline(w, n0(v.allow), heroWord(v), 132, 80, 60, 40);
     divider(w, 120);
     const tip = v.tip;
-    centered(w, v.lateCount ? v.lateCount + ' متأخرة · ' + n0(v.lateTotal) : tip ? tip.title + ' ' + tip.big : 'الراتب بعد ' + v.daysLeft + ' يوم', 12, v.lateCount || tip ? CORAL : STONE, true);
-    centered(w, 'معك ' + n0(v.d.cash) + (v.age ? ' · ' + v.age : ''), 11, STONE);
+    centered(w, v.lateCount ? v.lateCount + ' متأخرة · ' + n0(v.lateTotal) : tip ? tip.title + ' ' + tip.big : 'ما عليك شي قريب', 12, v.lateCount || tip ? CORAL : STONE, true);
+    centered(w, 'الراتب بعد ' + v.daysLeft + ' يوم' + (v.age ? ' · ' + v.age : ''), 11, STONE);
     return;
   }
   const big = family === 'large';
@@ -244,7 +243,7 @@ function classic(w, v, family) {
   }
 }
 
-// المعامل في الصغير: 1 المسموح · 2 معك · 3 الجاي (بدونه يختار الأهم) · وفي الوسط: دفعات
+// المعامل في الصغير: 1 المسموح · 2 المحافظ · 3 الجاي (بدونه يختار الأهم) · وفي الوسط: دفعات
 function build(j, family, param) {
   const w = new ListWidget();
   const lock = family.indexOf('accessory') === 0;
@@ -254,7 +253,7 @@ function build(j, family, param) {
   const v = view(j), d = v.d, next = v.dues[0];
   if (v.stale) { line(w, 'نزل الراتب؟', 14, lock ? null : C.acc, true); line(w, 'افتح مالي من أيقونته', 11, lock ? null : C.mut); return w; }
 
-  if (family === 'accessoryInline') { w.addText('مالي: اليوم ' + n0(v.allow) + ' · معك ' + n0(d.cash) + (v.age ? ' · ' + v.age : '')); return w; }
+  if (family === 'accessoryInline') { w.addText('مالي: اليوم ' + n0(v.allow) + ' · الراتب بعد ' + v.daysLeft + ' يوم' + (v.age ? ' · ' + v.age : '')); return w; }
   if (family === 'accessoryCircular') {
     w.backgroundImage = ringImage(v.ratio, Color.white(), new Color('#FFFFFF', 0.25), 120);
     word(w, n0(v.allow), 18, null, true).centerAlignText();
@@ -263,7 +262,7 @@ function build(j, family, param) {
   }
   if (family === 'accessoryRectangular') {
     line(w, v.lateCount > 1 ? v.lateCount + ' متأخرة · ' + n0(v.lateTotal) : next ? next.name + ' ' + next.when + ' · ' + n0(next.amount) : v.label + ' ' + n0(v.allow), 13, null, true);
-    line(w, 'اليوم ' + n0(v.allow) + ' · معك ' + n0(d.cash), 12);
+    line(w, d.wallets.slice(0, 2).map(x => short(x.name) + ' ' + n0(x.left)).join(' · ') || 'اليوم ' + n0(v.allow), 12);
     line(w, 'الراتب بعد ' + v.daysLeft + ' يوم' + (v.age ? ' · ' + v.age : ''), 11);
     return w;
   }
@@ -274,10 +273,18 @@ function build(j, family, param) {
     return w;
   }
 
-  const foot = 'معك ' + n0(d.cash) + ' · ' + (v.age || v.daysLeft + ' يوم');
+  const foot = v.age || 'الراتب بعد ' + v.daysLeft + ' يوم';
   if (family === 'small') {
-    const tip = v.tip, cashTone = d.cash < 0 ? 'bad' : 'good';
-    if (param === '2') { paint(w, cashTone); hero(w, 'معك لين الراتب', n0(d.cash), v.age || 'باقي ' + v.daysLeft + ' يوم', 38); }
+    const tip = v.tip;
+    if (param === '2') {
+      paint(w, 'slate');
+      line(w, 'محافظك', 12, STONE, true);
+      w.addSpacer();
+      for (const x of d.wallets.slice(0, 3)) { line(w, short(x.name) + '  ' + n0(x.left), 20, x.left < 0 ? CORAL : INK, true); w.addSpacer(2); }
+      if (!d.wallets.length) line(w, 'ما فيه محافظ', 13, STONE);
+      w.addSpacer();
+      line(w, v.age || 'الراتب بعد ' + v.daysLeft + ' يوم', 11, STONE);
+    }
     else if (param === '3') { paint(w, next && next.late ? 'bad' : next ? 'warn' : 'good'); hero(w, next ? next.name : 'الجاي عليك', next ? next.when : '✓', (next ? n0(next.amount) + ' ر.س' : 'ما عليك شي') + (v.age ? ' · ' + v.age : ''), 34); }
     else { paint(w, d.cash < 0 ? 'bad' : 'good'); hero(w, v.label, n0(v.allow), foot, 52); }
     return w;
@@ -286,7 +293,7 @@ function build(j, family, param) {
   if (family === 'medium') {
     const h = w.addStack();
     h.centerAlignContent();
-    word(h, 'معك ' + n0(d.cash) + ' · ' + (v.age || v.daysLeft + ' يوم'), 11, C.mut);
+    word(h, v.age || 'الراتب بعد ' + v.daysLeft + ' يوم', 11, C.mut);
     h.addSpacer();
     word(h, v.label + ' ' + n0(v.allow), 16, TONE[v.level], true);
     w.addSpacer(8);
