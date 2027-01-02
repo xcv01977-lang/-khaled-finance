@@ -3,14 +3,15 @@
 // أول من يراسل البوت يصير صاحبه (ينحفظ في Upstash). TELEGRAM_OWNER_ID يغني عن التخزين.
 const crypto = require('crypto');
 const HARAJ = 'https://graphql.haraj.com.sa/';
-const FIELDS = 'id title bodyTEXT price{formattedPrice} commentCount city updateDate URL';
+const FIELDS = 'id title bodyTEXT price{formattedPrice} commentCount city updateDate URL tags imagesList';
 const SEARCH = `query($q:String!,$p:Int){r:search(search:$q,page:$p){items{${FIELDS}}}}`;
 const TAG = `query($q:String!,$p:Int){r:posts(tag:$q,page:$p,limit:30){items{${FIELDS}}}}`;
 const COMMENTS = 'query($id:Int!){r:comments(postId:$id,page:1){items{body}}}';
 const CITIES = ['الرياض', 'جده', 'جدة', 'مكه', 'مكة', 'المدينه', 'المدينة', 'الشرقيه', 'الشرقية', 'الدمام', 'القصيم', 'أبها', 'الطايف', 'الطائف', 'تبوك', 'حائل', 'جيزان', 'نجران', 'الباحة', 'الجوف', 'ينبع'];
-// تنحذف من النتائج إلا لو طلبتها أنت
-const PARTS = /تشليح|قطع غيار|مكينه|(^|\s)قير|شمعه|شمعات|اكسسوار|شاشه/;
-const HELP = 'أرسل لي وش تدور، مثل:\n• لوحة ثنائية تحت 15 الف\n• لوحة ح ب ق\n• لكزس 2015 في الرياض تحت 60 الف';
+const HELP = 'أرسل لي وش تدور، مثل:\n• لوحة ثنائية من 10 الى 20 الف\n• سيارة لوحتها ثلاثة أرقام\n• لكزس 2015 في الرياض تحت 60 الف\nوبعدها أرسل «زيادة» وأعطيك غيرها.';
+const BATCH = 6;
+const COUNT = { 1: /احادي|رقم واحد/, 2: /ثنايي|ثنائي|رقمين/, 3: /ثلاثي|ثلاث[هة]? ?ارقام|ثلاث[هة] ?ارقام|3 ?ارقام/, 4: /رباعي|اربع[هة]? ?ارقام|4 ?ارقام/ };
+const COUNT_WORDS = /(^|\s)(?:احادي[هة]?|ثنا[ئي]ي?[هة]?|ثلاثي[هة]?|رباعي[هة]?|رقمين|(?:رقم واحد)|(?:ثلاث[هة]?|اربع[هة]?|3|4)\s*[اأ]رقام)(?=\s|$)/g;
 
 const digits = t => String(t || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٬/g, ',');
 const norm = t => String(t || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
@@ -18,21 +19,37 @@ const NUM = '(\\d+(?:,\\d{3})*(?:\\.\\d+)?)\\s*(الف|ألف|آلاف|الاف|
 const amount = (n, unit) => Math.round(Number(n.replace(/,/g, '')) * (unit ? 1000 : 1));
 const PRICE = {
   som: `(?:سوم[يها]*|مسيومه?|وصلت?|سيمت)\\s*(?:ب|على|:)?\\s*${NUM}`,
-  last: `(?:[اآ]خر\\s*(?:سعر|حد|شي)|الحد|نهائي)\\s*(?:ب|:)?\\s*${NUM}`,
-  asking: `(?:السعر|المطلوب|للبيع\\s*ب)\\s*(?:ب|:)?\\s*${NUM}`,
+  last: `(?:[اآ]خر\\s*(?:سعر|حد|شي)|الحد|حدها|حدي|نهائي)\\s*(?:ب|:)?\\s*${NUM}`,
+  asking: `(?:السعر|سعرها|سعره|بسعر|المطلوب|مطلوب|للبيع\\s*ب)\\s*(?:ب|:)?\\s*${NUM}`,
 };
 const found = (texts, kind) => texts.flatMap(t => [...digits(t).matchAll(new RegExp(PRICE[kind], 'gi'))].map(m => amount(m[1], m[2])));
+// «15,000 ريال» بدون كلمة قبلها، إلا رسوم النقل والتجديد
+const riyals = t => [...digits(t).matchAll(new RegExp(`${NUM}\\s*ريال`, 'gi'))]
+  .filter(m => !/رسوم|استمار|نقل|تجديد|فحص|تامين|تأمين/.test(m.input.slice(Math.max(0, m.index - 25), m.index)))
+  .map(m => amount(m[1], m[2]));
 
 function parseRequest(text) {
-  let q = digits(text).trim();
-  let max = null, city = null;
-  q = q.replace(new RegExp(`(?:تحت|أقل من|اقل من|بحدود|ميزانيتي)\\s*${NUM}`, 'i'), (_, n, unit) => { max = amount(n, unit); return ' '; });
+  let q = ' ' + digits(text).trim() + ' ';
+  if (/^\s*(?:ابي |أبي |عطني |ارسل |أرسل )?(?:زياده|زيادة|المزيد|كمان|غيرها|كمل)(?: بعد)?\s*$/.test(q)) return { more: true };
+  let min = null, max = null, city = null, count = null;
+  const take = (re, fn) => { q = q.replace(re, (...m) => { fn(...m); return ' '; }); };
+  take(new RegExp(`(?:السعر\\s*)?(?:من|بين)\\s*${NUM}\\s*(?:الى|إلى|لين|حتى|و|-|ل)\\s*${NUM}`, 'i'), (_, a, au, b, bu) => { min = amount(a, au || (Number(a.replace(/,/g, '')) < 1000 ? bu : '')); max = amount(b, bu); });
+  take(new RegExp(`(?:تحت|[أا]قل من|بحدود|ميزانيتي|ما يزيد عن)\\s*${NUM}`, 'i'), (_, n, u) => { max = amount(n, u); });
+  take(new RegExp(`(?:السعر\\s*)?(?:فوق|[أا]كثر من|[أا]على من|من)\\s*${NUM}`, 'i'), (_, n, u) => { min = amount(n, u); });
   for (const c of CITIES) {
     const re = new RegExp(`(^|\\s)(?:(?:في|ب)\\s+${c}|ب${c})(?=\\s|$)`);
     if (re.test(q)) { city = c; q = q.replace(re, ' '); break; }
   }
-  q = q.replace(/(^|\s)(?:دور|ابحث|أبحث|ابي|أبي|أبغى|ابغى|لي|عن|ريال)(?=\s|$)/g, ' ').replace(/(^|\s)(?:دور|ابحث|لي|عن)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
-  return { q, max, city };
+  const flat = norm(q);
+  for (const n of [3, 4, 1, 2]) if (COUNT[n].test(flat)) { count = n; break; }
+  // «سيارة لوحتها ثلاثية» = السيارة للبيع، مو اللوحة
+  const car = /(^|\s)(?:ال)?سيار[هة]/.test(q) && !/لوح[هة]\s+(?:ال)?سيار/.test(q);
+  const plate = !car && (/لوح/.test(q) || count !== null);
+  q = q.replace(COUNT_WORDS, ' ')
+    .replace(/(^|\s)(?:شوف|دور|ابحث|أبحث|ابي|أبي|أبغى|ابغى|لي|عن|ريال|مثلا|حتى|لو|للبيع|السعر|[أا]رقام|لوح\S*|(?:ال)?سيار\S*|عليها|معها|مع|مميز\S*|ممي\S*)(?=\s|$)/g, ' ')
+    .replace(/(^|\s)(?:شوف|دور|ابحث|لي|عن|لو|حتى)(?=\s|$)/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return { q, min, max, city, car, plate, count };
 }
 
 async function gql(query, variables, fetcher) {
@@ -43,53 +60,91 @@ async function gql(query, variables, fetcher) {
   return out.data.r.items;
 }
 
-async function search({ q, max, city }, fetcher) {
-  const plate = /لوح/.test(q);
-  const jobs = [1, 2, 3, 4, 5, 6, 7, 8].map(p => gql(SEARCH, { q, p }, fetcher));
-  if (plate) jobs.push(gql(TAG, { q: 'لوحات مميزة', p: 1 }, fetcher));
-  const pages = await Promise.allSettled(jobs);
-  if (pages.every(p => p.status === 'rejected')) throw pages[0].reason;
-  // كلمات الطلب لازم تكون في الإعلان (قسم اللوحات يرجع كل شي)
-  const words = norm(q).split(' ').filter(w => w && !/^(ال)?لوح/.test(w) && !/^(ال)?(ثنايي|ثنائي|مميز)/.test(w));
-  const seen = new Map();
-  pages.forEach((p, i) => (p.value || []).forEach(x => {
-    const text = norm(`${x.title} ${x.bodyTEXT || ''}`);
-    if (/تم البيع|منتهي بالبيع/.test(text)) return;
-    if (!plate && !PARTS.test(norm(q)) && PARTS.test(norm(x.title))) return;
-    if (city && norm(x.city) !== norm(city)) return;
-    if (plate && !/لوح/.test(norm(x.title + ' ' + (x.bodyTEXT || '')))) return;
-    if (i === 8 && !words.every(w => text.includes(w))) return;
-    if (/ثنا[ئي]/.test(q) && !/ثنا|رقمين|(^|\D)\d{2}(\D|$)/.test(digits(text))) return;
-    seen.set(x.id, x);
-  }));
-  const top = [...seen.values()].sort((a, b) => b.updateDate - a.updateDate).slice(0, 30);
-  const ads = await Promise.all(top.map(async x => {
-    const comments = x.commentCount ? (await gql(COMMENTS, { id: x.id }, fetcher).catch(() => [])).map(c => c.body) : [];
-    const texts = [x.title, x.bodyTEXT, ...comments];
-    const listed = Number(digits(x.price && x.price.formattedPrice).replace(/,/g, '')) || 0;
-    const som = found(texts, 'som');
-    return {
-      url: x.URL, title: x.title, city: x.city,
-      asking: listed > 1 ? listed : found(texts, 'asking').pop() || null,
-      last: found(texts, 'last').pop() || null,
-      som: som.length ? Math.max(...som) : null,
-    };
-  }));
-  if (!max) return ads;
-  // رقم أقل من 100 غالبًا بالآلاف («السوم 22»)
-  const value = a => { const v = a.asking || a.last || a.som; return v && v < 100 ? v * 1000 : v; };
-  return ads.filter(a => !value(a) || value(a) <= max).sort((a, b) => !value(a) - !value(b));
+const countName = { 1: 'رقم واحد', 2: 'ثنائية', 3: 'ثلاثية', 4: 'رباعية' };
+// عدد أرقام اللوحة: من الكلام («ثلاثية») أو من «ح ب ق 123»
+function hasCount(text, n) {
+  const t = norm(digits(text));
+  if (COUNT[n].test(t)) return true;
+  return [...t.matchAll(/(?:^|[^ء-ي])(?:[ء-ي] ){2}[ء-ي]\W{0,8}((?:\d ?){1,4})(?!\d)/g)].some(m => m[1].replace(/ /g, '').length === n);
 }
 
-function format(req, ads) {
-  if (!ads.length) return `ما لقيت شي على «${req.q}». جرّب كلمات أقل أو ارفع الميزانية.`;
-  const money = n => n.toLocaleString('en-US');
-  const rows = ads.slice(0, 10).map((a, i) => {
-    const money2 = n => money(n) + (n < 100 ? ' (غالبًا ألف)' : '');
-    const prices = [a.asking && `السعر ${money2(a.asking)}`, a.som && `السوم ${money2(a.som)}`, a.last && `آخر سعر ${money2(a.last)}`].filter(Boolean).join(' · ');
-    return `${i + 1}) ${String(a.title).trim().slice(0, 80)} — ${a.city || '-'}\n${prices || 'ما فيه سعر مكتوب'}\nhttps://haraj.com.sa/${a.url}`;
+// إعلانات القطع تنحذف من نتائج السيارات إلا لو طلبتها
+const PARTS = /تشليح|قطع غيار|مكينه|(^|\s)قير|شمعه|شمعات|اصطب|صدام|جنوط|اكسسوار|شاشه/;
+function matches(x, r) {
+  const text = norm(`${x.title} ${x.bodyTEXT || ''}`);
+  const tags = norm((x.tags || []).join(' '));
+  if (/تم البيع|منتهي بالبيع/.test(text)) return false;
+  if (r.city && norm(x.city) !== norm(r.city)) return false;
+  const isPlate = /لوحه مميزه|لوحات/.test(tags) || /^\W*(?:للبيع )?لوح/.test(norm(x.title));
+  if (r.plate) {
+    if (!isPlate && !/لوح/.test(norm(x.title))) return false;
+    if (/تشليح|(^|\s)مكينه/.test(text)) return false;
+  } else {
+    if (isPlate) return false;
+    if (!PARTS.test(norm(r.q)) && (/قطع غيار/.test(tags) || PARTS.test(norm(x.title)))) return false;
+    if (r.car && !/سيارات/.test(tags)) return false;
+  }
+  if (r.count && (r.car ? !(/لوح/.test(text) && hasCount(text, r.count)) : !hasCount(text, r.count))) return false;
+  return norm(r.q).split(' ').filter(Boolean).every(w => (text + ' ' + tags).includes(w));
+}
+
+function price(x, comments) {
+  const own = [x.title, x.bodyTEXT], all = [...own, ...comments];
+  const listed = Number(digits(x.price && x.price.formattedPrice).replace(/,/g, '')) || 0;
+  const som = found(all, 'som');
+  // أقل من 100 غالبًا بالآلاف («السوم 22»)
+  const fix = v => (v && v < 100 ? v * 1000 : v || null);
+  const p = {
+    asking: fix(listed > 1 ? listed : found(own, 'asking').pop() || own.flatMap(riyals).pop()),
+    last: fix(found(all, 'last').pop()),
+    som: fix(som.length ? Math.max(...som) : null),
+  };
+  p.value = p.asking || p.last || p.som;
+  // أرقام صغيرة جدًا غير منطقية (لوحة أقل من 500، سيارة أقل من 2000)
+  if (p.value < (/لوح/.test(norm(x.title)) ? 500 : 2000)) p.value = null;
+  return p;
+}
+
+async function pool(items, size, fn) {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(fn));
+}
+
+// يرجع كل المطابق مرتب بالأحدث، مع أسعاره
+async function search(r, fetcher) {
+  const words = r.q;
+  const queries = r.car && r.count ? [`${words} لوحة ${countName[r.count]}`, `${words} لوحة ${r.count} ارقام`, `${words} لوحة مميزة`]
+    : r.plate ? [`${words} لوحة ${r.count ? countName[r.count] : ''}`, r.count > 2 ? `لوحة ${r.count} ارقام` : 'لوحة مميزة']
+    : [words || 'سيارة للبيع'];
+  const jobs = queries.flatMap(q => [1, 2, 3, 4, 5, 6, 7, 8].map(p => [SEARCH, q.replace(/\s+/g, ' ').trim(), p]));
+  if (r.plate) jobs.push(...[1, 2, 3].map(p => [TAG, 'لوحات مميزة', p]));
+  const pages = [];
+  await pool(jobs.map((j, i) => [j, i]), 10, async ([[query, q, p], i]) => {
+    pages[i] = await gql(query, { q, p }, fetcher).then(value => ({ value }), reason => ({ reason }));
   });
-  return `نتائج «${req.q}»${req.max ? ` تحت ${money(req.max)}` : ''}${req.city ? ` في ${req.city}` : ''}:\n\n${rows.join('\n\n')}\n\nالأرقام من كلام البائع والتعليقات، تأكد منها قبل ما تشتري.`;
+  if (pages.every(p => p.reason)) throw pages[0].reason;
+  const seen = new Map();
+  pages.forEach(p => (p.value || []).forEach(x => { if (matches(x, r)) seen.set(x.id, x); }));
+  const ads = [...seen.values()].sort((a, b) => b.updateDate - a.updateDate).slice(0, 150)
+    .map(x => ({ id: x.id, title: x.title, city: x.city, url: x.URL, images: (x.imagesList || []).slice(0, 3), raw: x, ...price(x, []) }));
+  // التعليقات فيها السوم: نقراها للإعلانات الأحدث
+  await pool(ads.filter(a => a.raw.commentCount).slice(0, 60), 10, async a => {
+    const comments = (await gql(COMMENTS, { id: a.id }, fetcher).catch(() => [])).map(c => c.body);
+    Object.assign(a, price(a.raw, comments));
+  });
+  if (!r.min && !r.max) return ads;
+  return ads.filter(a => a.value && (!r.min || a.value >= r.min) && (!r.max || a.value <= r.max));
+}
+
+const money = n => n.toLocaleString('en-US');
+const median = ads => {
+  const v = ads.map(a => a.value).filter(Boolean).sort((a, b) => a - b);
+  return v.length < 4 ? null : Math.round((v[Math.floor((v.length - 1) / 2)] + v[Math.ceil((v.length - 1) / 2)]) / 2);
+};
+function caption(a, mid) {
+  const prices = [a.asking && `السعر ${money(a.asking)}`, a.som && `السوم ${money(a.som)}`, a.last && `الحد ${money(a.last)}`].filter(Boolean).join(' · ');
+  const diff = mid && a.value ? Math.round((a.value - mid) / mid * 100) : null;
+  const vs = diff === null ? '' : Math.abs(diff) <= 10 ? '\n⚖️ قريب من متوسط المعروض' : `\n${diff < 0 ? '🟢 أقل' : '🔴 أعلى'} من متوسط المعروض ${Math.abs(diff)}%`;
+  return `${String(a.title).trim().slice(0, 100)} — ${a.city || '-'}\n${prices || 'ما فيه سعر مكتوب'}${vs}\nhttps://haraj.com.sa/${a.url}`;
 }
 
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
@@ -119,6 +174,37 @@ async function claimOwnerCheck(env, fetcher) {
     const out = await redis([['GET', ownerKey(env)]], env, fetcher);
     return !out ? 'غير مربوط' : out[0].result ? 'يشتغل، البوت له صاحب' : 'يشتغل، ما أحد حجز البوت';
   } catch (e) { return 'خطأ ' + e.message; }
+}
+
+// يرسل دفعة إعلانات بصورها، ويحفظ اللي انعرض عشان «زيادة» ما يكرره
+async function answer(text, request, { send, api, env, fetcher }) {
+  const key = 'mali:tg:last:' + sha(env.TELEGRAM_BOT_TOKEN).slice(0, 16);
+  let shown = [];
+  if (request.more) {
+    const saved = await redis([['GET', key]], env, fetcher).then(o => o && JSON.parse(o[0].result)).catch(() => null);
+    if (!saved) return send('ما عندي بحث سابق أكمل عليه. اكتب وش تدور.');
+    text = saved.text;
+    shown = saved.shown;
+    request = parseRequest(text);
+  }
+  let ads;
+  try { ads = await search(request, fetcher); }
+  catch (e) { return send('ما قدرت أوصل لحراج الحين، جرّب بعد شوي.'); }
+  const fresh = ads.filter(a => !shown.includes(a.id));
+  if (!fresh.length) return send(shown.length ? 'خلصت، ما عندي إعلانات جديدة على هالبحث.' : 'ما لقيت شي يطابق طلبك. وسّع السعر أو قلل الكلمات.');
+  const mid = median(ads);
+  const batch = fresh.slice(0, BATCH);
+  for (const a of batch) {
+    const text = caption(a, mid);
+    let ok = false;
+    if (a.images.length > 1) ok = await api('sendMediaGroup', { media: a.images.map((media, i) => ({ type: 'photo', media, ...(i ? {} : { caption: text }) })) });
+    else if (a.images.length) ok = await api('sendPhoto', { photo: a.images[0], caption: text });
+    if (!ok) await send(text);
+  }
+  const state = JSON.stringify({ text, shown: [...shown, ...batch.map(a => a.id)].slice(-600) });
+  await redis([['SET', key, state, 'EX', String(7 * 86400)]], env, fetcher).catch(() => {});
+  const rest = fresh.length - batch.length;
+  await send(`${mid ? `📊 متوسط المعروض في حراج لهالبحث: ${money(mid)} (من ${ads.filter(a => a.value).length} إعلان)\n` : ''}${rest ? `باقي ${rest}. أرسل «زيادة».` : 'هذي كلها.'}\nالأرقام من كلام البائع والتعليقات، تأكد منها.`);
 }
 
 module.exports = async (req, res, deps = {}) => {
@@ -161,14 +247,16 @@ module.exports = async (req, res, deps = {}) => {
   const msg = req.body && req.body.message;
   if (!msg || !msg.text || msg.chat.type !== 'private') { await trace('وصلت بدون نص: ' + typeof req.body); return done(200); }
   await trace('وصلت');
-  const send = async text => {
-    const r = await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+  const api = async (method, body) => {
+    const r = await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: msg.chat.id, text, link_preview_options: { is_disabled: true } }),
+      body: JSON.stringify({ chat_id: msg.chat.id, ...body }),
     });
     const why = r.ok ? '' : await r.json().then(o => o.description).catch(() => r.status);
     await trace(r.ok ? 'انرسل الرد' : 'تيليجرام رفض الرد: ' + why);
+    return r.ok;
   };
+  const send = text => api('sendMessage', { text, link_preview_options: { is_disabled: true } });
   try {
     let owner = env.TELEGRAM_OWNER_ID;
     if (!owner) owner = await claimOwner(msg.from.id, env, fetcher).catch(e => { console.error('telegram storage:', e.message); return null; });
@@ -176,15 +264,10 @@ module.exports = async (req, res, deps = {}) => {
     else if (String(msg.from.id) !== String(owner)) await send('هذا بوت خاص.');
     else {
       const request = parseRequest(msg.text);
-      if (msg.text.startsWith('/') || !request.q) await send(HELP);
-      else {
-        let reply;
-        try { reply = format(request, await search(request, fetcher)); }
-        catch (e) { reply = 'ما قدرت أوصل لحراج الحين، جرّب بعد شوي.'; }
-        await send(reply);
-      }
+      if (msg.text.startsWith('/') || !(request.more || request.q || request.plate || request.car)) await send(HELP);
+      else await answer(msg.text, request, { send, api, env, fetcher });
     }
   } catch (e) { console.error('telegram failed:', e.name); await trace('خطأ: ' + e.name + ' ' + String(e.message).slice(0, 80)); }
   done(200);
 };
-Object.assign(module.exports, { parseRequest, search, format });
+Object.assign(module.exports, { parseRequest, search, caption, median, matches, price });

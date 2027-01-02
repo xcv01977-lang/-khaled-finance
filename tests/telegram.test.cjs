@@ -2,11 +2,21 @@
 const assert = require('assert');
 const bot = require('../api/telegram.js');
 
-assert.deepStrictEqual(bot.parseRequest('دور لي لوحة ثنائية تحت ١٥ الف'), { q: 'لوحة ثنائية', max: 15000, city: null });
-assert.deepStrictEqual(bot.parseRequest('لكزس 2015 في الرياض تحت 60,000'), { q: 'لكزس 2015', max: 60000, city: 'الرياض' });
+const p = t => bot.parseRequest(t);
+assert.deepStrictEqual(p('دور لي لوحة ثنائية تحت ١٥ الف'), { q: '', min: null, max: 15000, city: null, car: false, plate: true, count: 2 });
+assert.deepStrictEqual(p('لكزس 2015 في الرياض تحت 60,000'), { q: 'لكزس 2015', min: null, max: 60000, city: 'الرياض', car: false, plate: false, count: null });
+assert.deepStrictEqual([p('لوحة ثنائية من 10 الى 20 الف').min, p('لوحة ثنائية من 10 الى 20 الف').max, p('لوحة من 10000').min], [10000, 20000, 10000]);
+assert.deepStrictEqual(p('شوف لي سيارة لوحة ثلاثة أرقام للبيع'), { q: '', min: null, max: null, city: null, car: true, plate: false, count: 3 });
+assert.deepStrictEqual(p('زيادة'), { more: true });
+const x = (title, tags, body = '') => ({ title, tags, bodyTEXT: body, price: null });
+const car = p('سيارة لوحتها ثلاثية');
+assert.ok(bot.matches(x('جيب لكزس 2007', ['حراج السيارات'], 'عليه لوحة مميزة ثلاث ارقام'), car));
+assert.ok(!bot.matches(x('لوحة ثلاثية', ['حراج السيارات', 'لوحة مميزه']), car));
+assert.ok(bot.matches(x('لوحة ح ب ق 123', ['لوحة مميزه']), p('لوحة ثلاثية')));
+assert.strictEqual(bot.price(x('لوحة', [], 'المطلوب 15,000 ورسوم النقل 150 ريال'), []).value, 15000);
 
 const env = { TELEGRAM_BOT_TOKEN: 't', TELEGRAM_SECRET: 's', TELEGRAM_OWNER_ID: '7' };
-const ad = (id, title, comments) => ({ id, title, bodyTEXT: '', price: null, commentCount: comments, city: 'الرياض', updateDate: id, URL: `11${id}/x/` });
+const ad = (id, title, comments) => ({ id, title, bodyTEXT: '', price: null, commentCount: comments, city: 'الرياض', updateDate: id, URL: `11${id}/x/`, tags: ['حراج السيارات'], imagesList: [] });
 async function run(from, secret = 's') {
   const sent = [];
   const fetch = async (url, o) => {

@@ -61,7 +61,7 @@
 - اختبارات قبل كل نشر: `node tests/core.test.cjs` · `node tests/backup.test.cjs` · `node tests/push.test.cjs` · `python3 tests/ui.test.py` (متصفح آلي للشاشات)
 
 ## بوت حراج على تيليجرام (`api/telegram.js`)
-ترسل له «لوحة ثنائية تحت 15 الف» ويرد بالإعلانات والأسعار والسوم.
+ترسل له «لوحة ثنائية من 10 الى 20 الف» أو «سيارة لوحتها ثلاثية» أو «لكزس 2015 تحت 60 الف»، ويرد بالإعلانات بصورها وأسعارها ومقارنتها بمتوسط المعروض. «زيادة» تجيب غيرها بدون تكرار.
 
 1. في تيليجرام كلّم `@BotFather` ← `/newbot` وانسخ الرمز.
 2. في Vercel ← Settings ← Environment Variables أضف `TELEGRAM_BOT_TOKEN` (الرمز)، ثم Redeploy.
