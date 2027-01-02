@@ -146,17 +146,29 @@ module.exports = async (req, res, deps = {}) => {
       const r = await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getWebhookInfo`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       const i = (await r.json()).result || {};
       const storage = env.TELEGRAM_OWNER_ID ? 'غير مطلوب' : await claimOwnerCheck(env, fetcher);
-      return say(200, `الرابط: ${i.url || 'غير مربوط'}\nرسائل معلقة: ${i.pending_update_count || 0}\nآخر خطأ: ${i.last_error_message || 'لا يوجد'}\nالتخزين: ${storage}`);
+      const me = await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getMe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(x => x.json()).catch(() => ({}));
+      const write = await redis([['SET', 'mali:tg:ping', '1', 'EX', '60']], env, fetcher)
+        .then(o => !o ? 'غير مربوط' : o[0].error ? 'خطأ ' + o[0].error.slice(0, 80) : 'تمام').catch(e => 'خطأ ' + e.message);
+      const haraj = await gql(SEARCH, { q: 'لوحة', p: 1 }, fetcher).then(x => 'تمام (' + x.length + ')').catch(e => 'خطأ ' + e.message);
+      const last = await redis([['GET', 'mali:tg:trace']], env, fetcher).then(o => (o && o[0].result) || 'لا يوجد').catch(() => 'غير معروف');
+      return say(200, `الرابط: ${i.url || 'غير مربوط'}\nرسائل معلقة: ${i.pending_update_count || 0}\nآخر خطأ: ${i.last_error_message || 'لا يوجد'}\nالتخزين: ${storage}\nالبوت: @${(me.result || {}).username || '?'}\nالكتابة: ${write}\nحراج: ${haraj}\nآخر رسالة: ${last}`);
     } catch (e) { return say(502, 'ما قدرت أوصل لتيليجرام.'); }
   }
   if (req.method !== 'POST') return done(405);
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return done(401);
+  // أثر آخر رسالة لصفحة الفحص (بدون نص الرسالة)
+  const trace = step => redis([['SET', 'mali:tg:trace', `${new Date().toISOString().slice(11, 19)}Z ${step}`, 'EX', '86400']], env, fetcher).catch(() => {});
   const msg = req.body && req.body.message;
-  if (!msg || !msg.text || msg.chat.type !== 'private') return done(200);
-  const send = text => fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chat_id: msg.chat.id, text, link_preview_options: { is_disabled: true } }),
-  });
+  if (!msg || !msg.text || msg.chat.type !== 'private') { await trace('وصلت بدون نص: ' + typeof req.body); return done(200); }
+  await trace('وصلت');
+  const send = async text => {
+    const r = await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: msg.chat.id, text, link_preview_options: { is_disabled: true } }),
+    });
+    const why = r.ok ? '' : await r.json().then(o => o.description).catch(() => r.status);
+    await trace(r.ok ? 'انرسل الرد' : 'تيليجرام رفض الرد: ' + why);
+  };
   try {
     let owner = env.TELEGRAM_OWNER_ID;
     if (!owner) owner = await claimOwner(msg.from.id, env, fetcher).catch(e => { console.error('telegram storage:', e.message); return null; });
@@ -172,7 +184,7 @@ module.exports = async (req, res, deps = {}) => {
         await send(reply);
       }
     }
-  } catch (e) { console.error('telegram failed:', e.name); }
+  } catch (e) { console.error('telegram failed:', e.name); await trace('خطأ: ' + e.name + ' ' + String(e.message).slice(0, 80)); }
   done(200);
 };
 Object.assign(module.exports, { parseRequest, search, format });

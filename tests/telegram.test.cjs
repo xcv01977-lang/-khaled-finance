@@ -31,7 +31,7 @@ async function run(from, secret = 's') {
   const fetch = async (url, o) => {
     const b = JSON.parse(o.body);
     if (url.includes('setWebhook')) { hook = b; return { ok: true, json: async () => ({ ok: true }) }; }
-    if (url.startsWith('https://kv')) { owner = owner || b[0][2]; return { ok: true, json: async () => [{}, { result: owner }] }; }
+    if (url.startsWith('https://kv')) { if (String(b[0][1]).startsWith('mali:tg:owner')) owner = owner || b[0][2]; return { ok: true, json: async () => [{}, { result: owner }] }; }
     hook.sent.push(b.text); return { ok: true };
   };
   const res = { setHeader() {}, end() {} };
@@ -46,5 +46,10 @@ async function run(from, secret = 's') {
   await bot({ method: 'POST', headers: { 'x-telegram-bot-api-secret-token': hook.secret_token }, body: { message: { text: 'هلا', from: { id: 7 }, chat: { id: 7, type: 'private' } } } }, res,
     { env: one, fetch: async (url, o) => url.startsWith('https://kv') ? { ok: false, status: 401 } : fetch(url, o) });
   assert.ok(hook.sent[0].startsWith('رقمك: 7'));
+  // صفحة الفحص تطلع كل الأسطر
+  let page;
+  await bot({ method: 'GET', url: '/api/telegram?status', headers: {} }, { setHeader() {}, end(t) { page = t; } },
+    { env: one, fetch: async url => ({ ok: true, json: async () => url.includes('haraj') ? { data: { r: { items: [1] } } } : url.startsWith('https://kv') ? [{ result: null }] : { result: { username: 'x_bot' } } }) });
+  assert.ok(page.includes('@x_bot') && page.includes('حراج: تمام (1)') && page.includes('آخر رسالة: لا يوجد'));
   console.log('telegram: ok');
 })().catch(e => { console.error(e); process.exit(1); });
