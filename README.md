@@ -59,3 +59,14 @@
 - `sw9.js` — العمل بدون إنترنت والإشعارات
 - `api/` — صندوق رسائل البنك، النسخ السحابي، الإشعارات وملخص الخميس
 - اختبارات قبل كل نشر: `node tests/core.test.cjs` · `node tests/backup.test.cjs` · `node tests/push.test.cjs` · `python3 tests/ui.test.py` (متصفح آلي للشاشات)
+
+## بوت حراج على تيليجرام (`api/telegram.js`)
+ترسل له «لوحة ثنائية تحت 15 الف» ويرد بالإعلانات والأسعار والسوم.
+
+1. في تيليجرام كلّم `@BotFather` ← `/newbot` وانسخ الرمز.
+2. في Vercel ← Settings ← Environment Variables: `TELEGRAM_BOT_TOKEN` (الرمز) و`TELEGRAM_SECRET` (كلمة سر طويلة من اختيارك، حروف إنجليزية وأرقام)، ثم أعد النشر.
+3. افتح في المتصفح (بدّل القيم):
+   `https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<موقعك>/api/telegram&secret_token=<SECRET>`
+4. أرسل للبوت أي رسالة، يرد برقمك. ضيفه باسم `TELEGRAM_OWNER_ID` وأعد النشر.
+
+الرمز وكلمة السر ما ينكتبون في الكود ولا في أي محادثة. الاختبار: `node tests/telegram.test.cjs`.
