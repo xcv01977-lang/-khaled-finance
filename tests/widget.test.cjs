@@ -41,7 +41,7 @@ async function run(json, family, param = '', today = '2026-11-06') {
   const files = new Map();
   const Color = function () {}; Color.white = () => ({});
   const env = {
-    Color, Size: function () {}, Point: function () {}, Rect: function () {}, Path: any(), DrawContext: any(), LinearGradient: function () {}, Font: { boldSystemFont() {}, systemFont() {} },
+    Color, Size: function () {}, Point: function () {}, Rect: function () {}, Path: any(), DrawContext: any(), Image: any(), Data: any(), LinearGradient: function () {}, Font: { boldSystemFont() {}, systemFont() {} },
     ListWidget: function () { return node(); },
     FileManager: { local: () => ({ joinPath: (a, b) => a + '/' + b, documentsDirectory: () => '', writeString: (p, v) => files.set(p, v), readString: p => files.get(p), fileExists: p => files.has(p), remove: p => files.delete(p) }) },
     Request: function () { this.loadJSON = async () => json; },
