@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '13.2.0';
+  const VERSION = '13.3.0';
   const STORE_KEY = 'mali-v9';
   const LEGACY_KEY = 'mali-v4';
 
@@ -879,6 +879,32 @@
     return { items, tempEnd, freeDate, totalRemaining: round2(sum(s.debts, d => debtRemaining(s, d))) };
   }
 
+  /* خطة السداد: متى يخلص كل دين، ومن أي راتب يتحرر قسطه */
+  function payoffPlan(s, fromCycle, today) {
+    const df = debtFreedom(s, fromCycle, today);
+    const items = df.items.map(x => {
+      const d = s.debts.find(v => v.id === x.id), total = Number(d.total) || 0;
+      return Object.assign({}, x, {
+        left: cyclesBetween(fromCycle, x.last) + 1,
+        paidPct: total > 0 ? Math.max(0, Math.min(100, Math.round((1 - x.remaining / total) * 100))) : null
+      });
+    });
+    const steps = [];
+    let cumulative = 0;
+    for (const x of items) {
+      const cycle = shiftCycle(x.last, 1); // أول راتب ما عليه هذا القسط
+      let step = steps[steps.length - 1];
+      if (!step || step.cycle !== cycle) steps.push(step = { cycle, names: [], freed: 0, cumulative: 0 });
+      step.names.push(x.name);
+      step.freed = round2(step.freed + x.freed);
+      step.cumulative = cumulative = round2(cumulative + x.freed);
+    }
+    // ديون عليها متبقي وما لها دفعات جاية: يا مواعيدها فاتت، أو ما لها قسط أصلًا
+    const unplanned = s.debts.filter(d => !df.items.some(x => x.id === d.id) && debtRemaining(s, d) > 0.009)
+      .map(d => ({ id: d.id, name: d.name, remaining: debtRemaining(s, d), past: !!(d.schedule || []).length }));
+    return { items, steps, unplanned, totalRemaining: df.totalRemaining, freeDate: df.freeDate };
+  }
+
   /* ───────── التوزيع حسب البنك ───────── */
   function bankDistribution(s, sm) {
     const all = [...sm.lines.fixed, ...sm.lines.debtsTemp, ...sm.lines.debtsFixed, ...sm.lines.goals];
@@ -1469,7 +1495,7 @@
     return out;
   }
 
-  const api = { setSeedPlan, splitSettings, REVISIONS, PROPOSALS, resetToBaseline, pendingProposals, acceptProposal, rejectProposal, proposalChanges, canSpend, applySpendPlan, isDaily, splitPlan, surplusLedger, surplusStartOf, SPLIT_BUCKETS, SPLIT_PHASES, bucketOf, defaultBucket, splitTargets, splitKey, autoTarget, ignoreMatch, addIgnore, addIgnoreRule, suggestIgnoreKey, monitor, itemName, VERSION, REVISION, applyRevision, taskList, dueDate, WALLETS, isWallet, walletLevel, DEFAULT_WALLET_BANKS, remainingToSpend, auditPlan, applyAudit, spendInfo, debtFreedom, budgetPace, resolveTarget, parseMaliClip, parseSms, splitSms, suggestForSms, smsHash, STORE_KEY, LEGACY_KEY, BANKS, THEMES, uid, round2, sum, isoDate, cycleStart, cycleEnd, shiftCycle, cycleOf, cyclesBetween, defaultSettings, emptyState, seedState, migrateLegacy, normalize, loadState, plannedFor, debtRemaining, goalSaved, itemLine, summarize, health, insights, forecast, KIND_LIST };
+  const api = { payoffPlan, setSeedPlan, splitSettings, REVISIONS, PROPOSALS, resetToBaseline, pendingProposals, acceptProposal, rejectProposal, proposalChanges, canSpend, applySpendPlan, isDaily, splitPlan, surplusLedger, surplusStartOf, SPLIT_BUCKETS, SPLIT_PHASES, bucketOf, defaultBucket, splitTargets, splitKey, autoTarget, ignoreMatch, addIgnore, addIgnoreRule, suggestIgnoreKey, monitor, itemName, VERSION, REVISION, applyRevision, taskList, dueDate, WALLETS, isWallet, walletLevel, DEFAULT_WALLET_BANKS, remainingToSpend, auditPlan, applyAudit, spendInfo, debtFreedom, budgetPace, resolveTarget, parseMaliClip, parseSms, splitSms, suggestForSms, smsHash, STORE_KEY, LEGACY_KEY, BANKS, THEMES, uid, round2, sum, isoDate, cycleStart, cycleEnd, shiftCycle, cycleOf, cyclesBetween, defaultSettings, emptyState, seedState, migrateLegacy, normalize, loadState, plannedFor, debtRemaining, goalSaved, itemLine, summarize, health, insights, forecast, KIND_LIST };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);

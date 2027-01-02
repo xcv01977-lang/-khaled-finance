@@ -623,6 +623,22 @@
       <p class="cNote">${tempFreed ? `بعد المؤقتة يتحرر لك تدريجيًا حتى <b class="num money">${plain(tempFreed)}</b> ر.س شهريًا. ` : ''}* تقدير من رصيد القرض الحالي.</p>`;
   }
 
+  /* ───────── صفحة خطة السداد ───────── */
+  function payoffPage() {
+    const P = C.payoffPlan(S, sm.current, new Date());
+    if (!P.items.length && !P.unplanned.length) return '<div class="empty">ما عليك ديون 🎉</div>';
+    const T = C.summarize(S, sm.current, new Date()).totals;
+    const now = C.round2(T.debtsTemp.planned + T.debtsFixed.planned);
+    const short = { month: 'short', year: 'numeric' };
+    const end = P.items.length ? P.items[P.items.length - 1] : null;
+    const head = end ? `<article class="payHead"><small class="cSub">${P.unplanned.length ? 'الأقساط الجاية تخلص بعد' : 'آخر قسط عليك بعد'}</small><div class="countBig"><b>${end.left}</b><span>شهر<br><small>مع راتب ${monthName(end.last)}</small></span></div></article>` : '';
+    const sum = `<div class="pageSum"><div><small>المتبقي</small><b class="num money">${plain(P.totalRemaining)}</b></div><div><small>أقساط هالدورة</small><b class="num money">${plain(now)}</b></div><div><small>عدد الديون</small><b class="num">${P.items.length + P.unplanned.length}</b></div></div>`;
+    const steps = P.steps.length ? `<div class="subHead">متى يتحرر راتبك</div>` + P.steps.map(x => `<div class="payStep"><div><b>من راتب ${monthName(x.cycle)}</b><small>يخلص: ${x.names.map(esc).join('، ')}</small></div><div class="payAmt"><b class="num money">+${plain(x.freed)}</b><small>المجموع <span class="num money">${plain(x.cumulative)}</span> شهريًا</small></div></div>`).join('') : '';
+    const list = `<div class="subHead">كل دين</div>` + P.items.map(x => `<button class="payDebt" data-debt="${esc(x.id)}"><div class="payTop"><b>${esc(x.name)}</b><b class="num money">${plain(x.remaining)}</b></div>${x.paidPct === null ? '' : `<div class="payBar"><i style="width:${x.paidPct}%"></i></div>`}<small>${x.paidPct === null ? '' : `سددت ${x.paidPct}٪ · `}باقي ${x.left} شهر · آخرها ${monthName(x.last, short)}${x.estimated ? ' · تقديري' : ''}</small></button>`).join('')
+      + P.unplanned.map(x => `<button class="payDebt" data-debt="${esc(x.id)}"><div class="payTop"><b>${esc(x.name)}</b><b class="num money">${plain(x.remaining)}</b></div><small>${x.past ? 'مواعيد أقساطه فاتت وما انسجل سدادها — سجّل الدفع أو عدّل الجدول' : 'بدون قسط محدد — أضف القسط عشان يدخل في الخطة'}</small></button>`).join('');
+    return head + sum + steps + list + '<p class="note">«تقديري» = المتبقي ÷ القسط، بدون أرباح البنك. حدّث المتبقي من كشف حسابك عشان يكون أدق.</p>';
+  }
+
   /* ───────── قائمة المهام: دفع/تحويل/استلام مباشرة من الرئيسية ───────── */
   // شارة رقم المتأخر على أيقونة التطبيق (آيفون 16.4+ بعد السماح بالإشعارات)
   function setBadge(n) { try { if (navigator.setAppBadge) { if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (e) {} }
@@ -1303,6 +1319,7 @@
         body: () => sumLine(T.debtsTemp.actual, T.debtsTemp.planned, 'المسدد') + (L.debtsTemp.map(l => rowHTML(l, debtExtra(l))).join('') || '<div class="empty">ما عليك أقساط مؤقتة هذه الدورة 🎉</div>') + addBtn('debt', '+ دين مؤقت', 'temp') },
       { key: 'debtsFixed', icon: '🏦', title: 'القروض', a: T.debtsFixed.actual, p: T.debtsFixed.planned, state: tileState(L.debtsFixed),
         body: () => sumLine(T.debtsFixed.actual, T.debtsFixed.planned, 'المسدد') + (L.debtsFixed.map(l => rowHTML(l, debtExtra(l))).join('') || '<div class="empty">لا توجد قروض</div>') + addBtn('debt', '+ قرض', 'fixed') },
+      { key: 'payoff', icon: '🏁', title: 'خطة السداد', sub: 'متى تخلص ديونك', menuOnly: true, body: payoffPage },
       { key: 'goals', icon: '🎯', title: 'الأهداف', a: T.goals.actual, p: T.goals.planned, state: tileState(L.goals),
         body: () => sumLine(T.goals.actual, T.goals.planned, 'المحوّل') + (L.goals.map(l => rowHTML(l, goalExtra(l))).join('') || '<div class="empty">ما فيه مخصصات أهداف هذه الدورة</div>')
           + (idle.length ? `<div class="subHead">بدون مخصص هذه الدورة</div>` + idle.map(g => { const saved = C.goalSaved(S, g); return `<button class="row" data-kind="goal" data-id="${esc(g.id)}" data-edit="1"><div class="rowTop"><div class="rowName"><b>${esc(g.icon || '🎯')} ${esc(g.name)}</b>${bankTag(g.bank)}</div><div class="rowAmt"><small>${g.active ? '' : 'متوقف · '}${money(saved, { cur: false })}${g.target ? ' / ' + plain(g.target) : ''}</small></div></div>${g.note ? `<div class="rowFoot"><small>${esc(g.note)}</small></div>` : ''}</button>`; }).join('') : '')
@@ -1432,6 +1449,7 @@
     if (sec.mount) { body.innerHTML = ''; sec.mount(body); return; }
     body.innerHTML = sec.body();
     body.querySelectorAll('.row[data-kind]').forEach(b => b.onclick = () => b.dataset.edit ? openEdit(b.dataset.kind, b.dataset.id) : openItem(b.dataset.kind, b.dataset.id));
+    body.querySelectorAll('[data-debt]').forEach(b => b.onclick = () => openEdit('debt', b.dataset.debt));
     body.querySelectorAll('[data-add]').forEach(b => b.onclick = () => openEdit(b.dataset.add, null, b.dataset.sub));
     body.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => openQuick());
     body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { snapshot(); S.entries = S.entries.filter(e => e.id !== b.dataset.del); commit('تم حذف المصروف'); });
