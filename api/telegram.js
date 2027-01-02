@@ -69,7 +69,7 @@ function hasCount(text, n) {
 }
 
 // إعلانات القطع تنحذف من نتائج السيارات إلا لو طلبتها
-const PARTS = /تشليح|قطع غيار|مكينه|(^|\s)قير|شمعه|شمعات|اصطب|صدام|جنوط|اكسسوار|شاشه/;
+const PARTS = /تشليح|قطع غيار|مكينه|(^|\s)قير|شمعه|شمعات|مروحه|اصطب|صدام|جنوط|اكسسوار|شاشه/;
 function matches(x, r) {
   const text = norm(`${x.title} ${x.bodyTEXT || ''}`);
   const tags = norm((x.tags || []).join(' '));
@@ -99,9 +99,10 @@ function price(x, comments) {
     last: fix(found(all, 'last').pop()),
     som: fix(som.length ? Math.max(...som) : null),
   };
+  // نشيل الأرقام غير المنطقية: أرقام جوال، أو ممشى وموديل (لوحة أقل من 500، سيارة أقل من 2000)
+  const low = /لوح/.test(norm(x.title)) ? 500 : 2000;
+  for (const k of ['asking', 'last', 'som']) if (p[k] < low || p[k] > 5000000) p[k] = null;
   p.value = p.asking || p.last || p.som;
-  // أرقام صغيرة جدًا غير منطقية (لوحة أقل من 500، سيارة أقل من 2000)
-  if (p.value < (/لوح/.test(norm(x.title)) ? 500 : 2000)) p.value = null;
   return p;
 }
 
