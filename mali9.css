@@ -1259,3 +1259,7 @@ body { background: var(--bg); }
 .spSeason small, .spSeason small .num { color: color-mix(in srgb, var(--muted) 70%, var(--text)); }
 .tGrp .chip.bad { color: color-mix(in srgb, var(--bad) 65%, var(--text)); }
 .tGrp.late b, .tGrp.late, .pageTasks .task.late .tBody b, .task.late .tBody b { color: color-mix(in srgb, var(--bad) 80%, var(--text)); }
+.payAmt > b.badTxt { color: color-mix(in srgb, var(--bad) 80%, var(--text)); }
+.payAmt > b.plainTxt { color: var(--text); }
+small.badTxt .money, .payStep .badTxt.money { color: color-mix(in srgb, var(--bad) 70%, var(--text)); } small.badTxt { color: color-mix(in srgb, var(--bad) 70%, var(--text)); }
+.page .subHead { color: color-mix(in srgb, var(--muted) 70%, var(--text)); }

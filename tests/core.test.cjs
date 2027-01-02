@@ -793,4 +793,16 @@ t('خطة السداد: كل قسط يتحرر من الراتب اللي بعد
   assert.strictEqual(p.totalRemaining, 1300);
 });
 
+t('تقرير الدورة: الأرقام والمقارنة بنفس عدد الأيام من السابقة', () => {
+  const s = C.emptyState();
+  const e = (kind, amount, date) => ({ id: kind + date + amount, kind, ref: '', amount, date, note: '' });
+  s.entries = [e('income', 1000, '2026-09-27'), e('variable', 100, '2026-09-28'), e('variable', 500, '2026-10-20'),
+    e('income', 1200, '2026-10-27'), e('variable', 150, '2026-10-27'), e('goal', 200, '2026-10-28'), e('debt', 50, '2026-10-29')];
+  const R = C.report(s, '2026-10', new Date('2026-10-29T10:00:00'));
+  assert.deepStrictEqual([R.income, R.spent, R.saved, R.net, R.count], [1200, 200, 200, 800, 4]);
+  assert.strictEqual(R.prev.spent, 100);   // الـ500 بعد نفس اليوم ما تدخل
+  assert.strictEqual(C.report(s, '2026-09', new Date('2026-10-29T10:00:00')).spent, 600);   // دورة منتهية: كاملة
+  assert.strictEqual(C.report(s, '2026-09', new Date('2026-10-29T10:00:00')).prev, null);
+});
+
 console.log(`\n${n} اختبار ناجح`);

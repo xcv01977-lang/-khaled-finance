@@ -623,6 +623,28 @@
       <p class="cNote">${tempFreed ? `بعد المؤقتة يتحرر لك تدريجيًا حتى <b class="num money">${plain(tempFreed)}</b> ر.س شهريًا. ` : ''}* تقدير من رصيد القرض الحالي.</p>`;
   }
 
+  /* ───────── تقرير الدورة ───────── */
+  function reportPage() {
+    const R = C.report(S, sm.cycle, new Date());
+    if (R.future) return '<div class="empty">هذي الدورة ما بدأت</div>';
+    if (!R.count) return '<div class="empty">ما فيه عمليات مسجلة في هذي الدورة. استخدم الأسهم فوق لدورة ثانية.</div>';
+    const p = R.prev, diff = p ? C.round2(R.spent - p.spent) : 0;
+    const cmp = !p ? 'ما فيه دورة سابقة مسجلة للمقارنة' : Math.abs(diff) < 0.01 ? 'نفس صرف الدورة السابقة' : `${diff > 0 ? 'أكثر' : 'أقل'} بـ <span class="num money">${plain(Math.abs(diff))}</span> من ${R.current ? 'نفس الأيام في ' : ''}الدورة السابقة`;
+    const head = `<article class="payHead"><small class="cSub">صرفت ${R.current ? 'لين اليوم' : 'في الدورة'}</small><div class="countBig"><b class="num money">${plain(R.spent)}</b><span>ر.س</span></div><small class="${diff > 0 ? 'badTxt' : 'goodTxt'}">${cmp}</small></article>`;
+    const figs = `<div class="pageSum"><div><small>الدخل المسجل</small><b class="num money">${plain(R.income)}</b></div><div><small>للأهداف</small><b class="num money">${plain(R.saved)}</b></div><div><small>${R.net < 0 ? 'الفرق (سالب)' : 'الباقي'}</small><b class="num money">${plain(R.net)}</b></div></div>`
+      + (R.withdrawn ? `<p class="note">ومنها سحب من الادخار <span class="num money">${plain(R.withdrawn)}</span></p>` : '')
+      + (!R.income ? '<p class="note">ما سجلت استلام دخل في هالدورة، فالباقي يطلع بالسالب.</p>' : '');
+    const parts = '<div class="subHead">وين راحت</div>' + R.parts.map(x => {
+      const max = Math.max(x.planned || 0, x.actual, 1), over = x.planned !== null && x.actual > x.planned + 0.009;
+      return `<div class="payDebt"><div class="payTop"><b>${x.label}</b><b class="num money">${plain(x.actual)}</b></div><div class="payBar"><i style="width:${Math.min(100, x.actual / max * 100)}%${over ? ';background:var(--bad)' : ''}"></i></div><small>${x.planned === null ? '' : `المخطط <span class="num money">${plain(x.planned)}</span>`}${p ? `${x.planned === null ? '' : ' · '}السابقة <span class="num money">${plain(x.prev)}</span>` : ''}</small></div>`;
+    }).join('');
+    const line = (title, small, amount, cls = '') => `<div class="payStep"><div><b>${esc(title)}</b><small>${esc(small)}</small></div><div class="payAmt"><b class="num money ${cls}">${plain(amount)}</b></div></div>`;
+    const overs = R.overs.length ? '<div class="subHead">تعديت فيها</div>' + R.overs.map(o => line(o.name, 'زيادة عن المخطط', o.amount, 'badTxt')).join('') : '';
+    const saved = R.savedLines.length ? '<div class="subHead">وفّرت فيها</div>' + R.savedLines.map(o => line(o.name, 'أقل من المخطط', Math.abs(o.amount))).join('') : '';
+    const big = R.biggest.length ? '<div class="subHead">أكبر المصاريف</div>' + R.biggest.map(e => line(e.name, dayFmt(new Date(e.date + 'T12:00:00')), e.amount, 'plainTxt')).join('') : '';
+    return head + figs + parts + overs + saved + big;
+  }
+
   /* ───────── صفحة خطة السداد ───────── */
   function payoffPage() {
     const P = C.payoffPlan(S, sm.current, new Date());
@@ -1319,6 +1341,7 @@
         body: () => sumLine(T.debtsTemp.actual, T.debtsTemp.planned, 'المسدد') + (L.debtsTemp.map(l => rowHTML(l, debtExtra(l))).join('') || '<div class="empty">ما عليك أقساط مؤقتة هذه الدورة 🎉</div>') + addBtn('debt', '+ دين مؤقت', 'temp') },
       { key: 'debtsFixed', icon: '🏦', title: 'القروض', a: T.debtsFixed.actual, p: T.debtsFixed.planned, state: tileState(L.debtsFixed),
         body: () => sumLine(T.debtsFixed.actual, T.debtsFixed.planned, 'المسدد') + (L.debtsFixed.map(l => rowHTML(l, debtExtra(l))).join('') || '<div class="empty">لا توجد قروض</div>') + addBtn('debt', '+ قرض', 'fixed') },
+      { key: 'report', icon: '🗓️', title: 'تقرير الشهر', sub: 'ملخص الدورة والمقارنة', menuOnly: true, body: reportPage },
       { key: 'payoff', icon: '🏁', title: 'خطة السداد', sub: 'متى تخلص ديونك', menuOnly: true, body: payoffPage },
       { key: 'goals', icon: '🎯', title: 'الأهداف', a: T.goals.actual, p: T.goals.planned, state: tileState(L.goals),
         body: () => sumLine(T.goals.actual, T.goals.planned, 'المحوّل') + (L.goals.map(l => rowHTML(l, goalExtra(l))).join('') || '<div class="empty">ما فيه مخصصات أهداف هذه الدورة</div>')
