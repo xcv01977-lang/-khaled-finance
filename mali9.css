@@ -1245,3 +1245,16 @@ body { background: var(--bg); }
 .payBar { height: 7px; border-radius: 99px; background: var(--line); margin: 8px 0 6px; overflow: hidden; }
 .payBar i { display: block; height: 100%; background: var(--good); }
 .payHead { padding: 14px 16px; margin-bottom: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; }
+
+/* الوصول: أزرار ما تقل عن ٤٤ للإصبع، وشارة المتأخر أوضح */
+.rjBadge.late { background: color-mix(in srgb, var(--bad) 65%, #000); }
+#whMng, #pagePrev, #pageNext, #whyBtn, #spMap, .seg button, .flowRow, .dRow { min-height: 44px; }
+#whMng, #pagePrev, #pageNext { min-width: 44px; }
+.rjA small.late { color: color-mix(in srgb, var(--bad) 82%, var(--text)); }
+.rjW.sur small { color: color-mix(in srgb, var(--muted) 55%, var(--text)); }
+.dChips button { min-height: 44px; }
+.rjW.sur:not(.neg) b { color: color-mix(in srgb, var(--good) 78%, var(--text)); }
+.chip.bad { color: color-mix(in srgb, var(--bad) 80%, var(--text)); }
+.payAmt > b { color: color-mix(in srgb, var(--good) 78%, var(--text)); }
+.spSeason small, .spSeason small .num { color: color-mix(in srgb, var(--muted) 70%, var(--text)); }
+.tGrp .chip.bad { color: color-mix(in srgb, var(--bad) 65%, var(--text)); }
