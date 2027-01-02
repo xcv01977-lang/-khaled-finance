@@ -102,77 +102,6 @@ function ringImage(ratio, color, track, size) {
   if (ratio > 0) arc(Math.min(1, ratio), color);
   return d.getImage();
 }
-function barImage(ratio, color, width) {
-  const d = canvas(width, 6);
-  const fill = (x, w, col) => { const p = new Path(); p.addRoundedRect(new Rect(x, 0, w, 6), 3, 3); d.addPath(p); d.setFillColor(col); d.fillPath(); };
-  fill(0, width, C.track);
-  const f = Math.round(width * Math.min(1, Math.max(0, ratio)));
-  if (f > 0) fill(width - f, Math.max(6, f), color);
-  return d.getImage();
-}
-// صرف آخر ٧ أيام: اليوم على اليسار، والخط = المسموح
-function weekImage(week, limit, today) {
-  const W = 300, H = 56, base = 42, bw = 34, gap = (W - bw * 7) / 6;
-  const d = canvas(W, H), names = ['أحد', 'إثنين', 'ثلاثا', 'أربعا', 'خميس', 'جمعة', 'سبت'];
-  const max = Math.max(limit * 1.6, ...week, 1);
-  d.setTextAlignedCenter();
-  d.setFont(Font.systemFont(9));
-  d.setTextColor(C.mut);
-  week.forEach((v, i) => {
-    const x = W - bw - i * (bw + gap), h = Math.max(3, Math.round(v / max * base));
-    const p = new Path(); p.addRoundedRect(new Rect(x, base - h, bw, h), 3, 3); d.addPath(p);
-    d.setFillColor(limit && v > limit ? C.bad : i === 6 ? C.acc : C.dim); d.fillPath();
-    const day = new Date(today + 'T12:00:00'); day.setDate(day.getDate() - (6 - i));
-    d.drawTextInRect(i === 6 ? 'اليوم' : names[day.getDay()], new Rect(x - 3, base + 2, bw + 6, 12));
-  });
-  if (limit) {
-    const y = base - Math.round(limit / max * base);
-    for (let x = 0; x < W; x += 8) { const p = new Path(); p.addRect(new Rect(x, y, 4, 1)); d.addPath(p); d.setFillColor(C.mut); d.fillPath(); }
-  }
-  return d.getImage();
-}
-function ring(box, v, size, num, label, color) {
-  const s = box.addStack();
-  s.size = new Size(size, size);
-  s.backgroundImage = ringImage(v.ratio, color, C.track, size * 2);
-  s.layoutVertically();
-  s.addSpacer();
-  for (const [text, font, col] of [[num, size * 0.28, color], [label, size * 0.1, C.mut]]) {
-    const r = s.addStack();
-    r.size = new Size(size, 0);
-    r.addSpacer();
-    word(r, text, font, col, col === color);
-    r.addSpacer();
-  }
-  s.addSpacer();
-}
-const STATE = { good: '● ماشي صح', warn: '● انتبه', bad: '● تحتاج تتصرف' };
-function header(box, v, note) {
-  const s = box.addStack();
-  s.centerAlignContent();
-  word(s, note, 10, C.mut);
-  s.addSpacer(6);
-  s.addSpacer();
-  word(s, STATE[v.level], 11, TONE[v.level], true);
-}
-function figure(box, title, value, color) {
-  const s = box.addStack();
-  s.layoutVertically();
-  line(s, title, 10, C.mut);
-  line(s, value, 19, color || C.text, true);
-}
-function walletRow(box, x, width) {
-  const ratio = x.planned ? x.left / x.planned : 0, color = x.left <= 0 ? C.bad : ratio < 0.3 ? C.warn : C.acc;
-  const s = box.addStack();
-  s.centerAlignContent();
-  word(s, n0(x.left), 12, color === C.acc ? C.text : color, true);
-  s.addSpacer();
-  const img = s.addImage(barImage(ratio, color, width));
-  img.imageSize = new Size(width, 6);
-  s.addSpacer(8);
-  word(s, x.name, 12, C.text);
-}
-const lateRow = v => ({ name: v.lateCount + ' متأخرة', amount: v.lateTotal, when: '', late: true });
 function dueRow(box, x) {
   const s = box.addStack();
   s.backgroundColor = C.card;
@@ -185,30 +114,63 @@ function dueRow(box, x) {
   s.addSpacer(6);
   word(s, x.name, 12, C.text);
 }
-function big(w, title, value, foot, color) {
-  line(w, title, 12, C.text);
-  w.addSpacer();
-  line(w, value, 38, color, true);
-  w.addSpacer();
-  line(w, foot, 11, C.mut);
+/* ── الشكل: لون كامل للصغير، ومربعات ملونة للوسط والكبير ── */
+const GRAD = { good: ['#1FBF75', '#06704A'], warn: ['#FF9F1C', '#D9480F'], bad: ['#FF5A6E', '#B3123A'], dark: ['#1B201D', '#0B0D0C'] };
+const WHITE = new Color('#FFFFFF'), SOFT = new Color('#FFFFFF', 0.82);
+const TILES = [['#FFE1BF', '#7A3E00'], ['#CFF5DD', '#0B5A36'], ['#D9E2FF', '#1F2F8F'], ['#E9DDFF', '#4A1D96']];
+function paint(box, key) {
+  const g = new LinearGradient();
+  g.colors = GRAD[key].map(c => new Color(c));
+  g.locations = [0, 1];
+  g.startPoint = new Point(0, 0);
+  g.endPoint = new Point(1, 1);
+  box.backgroundGradient = g;
+}
+const emoji = name => /بيت|منزل/.test(name) ? '🏠' : /عيال|أطفال|اطفال/.test(name) ? '👨‍👩‍👧' : /شخصي|بنزين/.test(name) ? '⛽' : /زوج/.test(name) ? '💐' : /ترفيه/.test(name) ? '🎮' : '👛';
+const short = name => String(name).replace(/^مصروفي |^مصروف /, '').split(' ')[0];
+// رقم ضخم بعنوان فوق وسطر تحت، بالأبيض على اللون
+function hero(box, title, value, foot, size) {
+  line(box, title, 12, SOFT, true);
+  box.addSpacer();
+  line(box, value, size, WHITE, true);
+  box.addSpacer();
+  line(box, foot, 11, SOFT);
+}
+function tile(box, i, icon, value, name, width, height) {
+  const [bg, fg] = TILES[i % TILES.length], ink = new Color(fg);
+  const t = box.addStack();
+  t.layoutVertically();
+  t.size = new Size(width, height);
+  t.backgroundColor = new Color(bg);
+  t.cornerRadius = 16;
+  t.setPadding(7, 6, 7, 6);
+  line(t, icon, 15, ink);
+  t.addSpacer();
+  line(t, value, 18, ink, true);
+  line(t, name, 10, ink);
+}
+// المحافظ (لين ٣) ومعها مربع الدفعة: المتأخرات أولًا، وإلا الجاية
+function tiles(box, v, width, height) {
+  const list = v.d.wallets.slice(0, 3).map(x => ({ icon: emoji(x.name), value: n0(x.left), name: short(x.name) }));
+  const next = v.dues[0];
+  if (v.lateCount > 1) list.push({ icon: '⏰', value: n0(v.lateTotal), name: v.lateCount + ' متأخرة' });
+  else if (next) list.push({ icon: '📅', value: n0(next.amount), name: short(next.name) + ' ' + next.when });
+  const row = box.addStack();
+  row.addSpacer();
+  // من اليمين: نضيفها بالعكس
+  for (let i = list.length - 1; i >= 0; i--) { tile(row, i, list[i].icon, list[i].value, list[i].name, width, height); if (i) row.addSpacer(6); }
+  row.addSpacer();
 }
 
-// المعامل في الصغير: 1 المسموح · 2 معك · 3 الجاي (بدونه يختار الأهم) · وفي الوسط: محافظ أو دفعات
+// المعامل في الصغير: 1 المسموح · 2 معك · 3 الجاي (بدونه يختار الأهم) · وفي الوسط: دفعات
 function build(j, family, param) {
   const w = new ListWidget();
   const lock = family.indexOf('accessory') === 0;
-  if (!lock) {
-    const g = new LinearGradient();
-    g.colors = [C.top, C.bg];
-    g.locations = [0, 1];
-    w.backgroundGradient = g;
-    w.setPadding(13, 13, 13, 13);
-  }
+  if (!lock) { paint(w, 'dark'); w.setPadding(13, 13, 13, 13); }
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
   if (!j || j.data.empty) { line(w, 'ما وصلت أرقام', 13, lock ? null : C.text, true); line(w, 'افتح مالي من أيقونته', 11, lock ? null : C.mut); return w; }
   const v = view(j), d = v.d, next = v.dues[0];
   if (v.stale) { line(w, 'نزل الراتب؟', 14, lock ? null : C.acc, true); line(w, 'افتح مالي من أيقونته', 11, lock ? null : C.mut); return w; }
-  const tone = d.cash < 0 ? C.bad : C.acc;
 
   if (family === 'accessoryInline') { w.addText('مالي: اليوم ' + n0(v.allow) + ' · معك ' + n0(d.cash) + (v.age ? ' · ' + v.age : '')); return w; }
   if (family === 'accessoryCircular') {
@@ -223,72 +185,50 @@ function build(j, family, param) {
     line(w, 'الراتب بعد ' + v.daysLeft + ' يوم' + (v.age ? ' · ' + v.age : ''), 11);
     return w;
   }
+
+  const foot = 'معك ' + n0(d.cash) + ' · ' + (v.age || v.daysLeft + ' يوم');
   if (family === 'small') {
-    const tip = v.tip, foot = v.age || 'باقي ' + v.daysLeft + ' يوم';
-    if (param === '2') big(w, 'معك لين الراتب', n0(d.cash), foot, tone);
-    else if (param === '3') big(w, next ? next.name : 'الجاي عليك', next ? next.when : '✓', (next ? n0(next.amount) + ' ر.س' : 'ما عليك شي') + (v.age ? ' · ' + v.age : ''), next && next.late ? C.bad : C.acc);
-    else if (param !== '1' && v.lateCount) {
-      line(w, '● ' + v.lateCount + ' متأخرة · ' + n0(v.lateTotal), 11, C.bad, true);
-      w.addSpacer();
-      big(w, 'معك لين الراتب', n0(d.cash), 'اليوم ' + n0(v.allow) + ' · ' + foot, tone);
-    } else if (param !== '1' && tip) { header(w, v, ''); w.addSpacer(4); big(w, tip.title, tip.big, tip.foot, TONE[tip.level]); }
-    else {
-      header(w, v, v.age);
-      w.addSpacer();
-      const s = w.addStack(); s.addSpacer(); ring(s, v, 100, n0(v.allow), v.label, C.acc); s.addSpacer();
-      w.addSpacer();
-    }
-    return w;
-  }
-  if (family === 'medium') {
-    const s = w.addStack();
-    s.centerAlignContent();
-    const side = s.addStack();
-    side.layoutVertically();
-    header(side, v, v.age || 'الراتب بعد ' + v.daysLeft + ' يوم');
-    side.addSpacer(7);
-    if (param === 'محافظ' && d.wallets.length) d.wallets.slice(0, 3).forEach(x => { walletRow(side, x, 55); side.addSpacer(5); });
-    else if (param === 'دفعات') v.dues.slice(0, 3).forEach(x => { dueRow(side, x); side.addSpacer(4); });
-    else {
-      const k = side.addStack();
-      figure(k, d.surplus < 0 ? 'عجز' : 'منها فائض', n0(Math.abs(d.surplus)), d.surplus < 0 ? C.bad : C.acc);
-      k.addSpacer(10);
-      figure(k, 'معك', n0(d.cash), d.cash < 0 ? C.bad : C.text);
-      side.addSpacer(7);
-      if (v.lateCount > 1) dueRow(side, lateRow(v)); else if (next) dueRow(side, next); else line(side, 'ما عليك شي ✓', 12, C.mut);
-    }
-    s.addSpacer(12);
-    ring(s, v, 112, n0(v.allow), v.label, C.acc);
+    const tip = v.tip, cashTone = d.cash < 0 ? 'bad' : 'good';
+    if (param === '2') { paint(w, cashTone); hero(w, 'معك لين الراتب', n0(d.cash), v.age || 'باقي ' + v.daysLeft + ' يوم', 38); }
+    else if (param === '3') { paint(w, next && next.late ? 'bad' : next ? 'warn' : 'good'); hero(w, next ? next.name : 'الجاي عليك', next ? next.when : '✓', (next ? n0(next.amount) + ' ر.س' : 'ما عليك شي') + (v.age ? ' · ' + v.age : ''), 34); }
+    else if (param !== '1' && v.lateCount) { paint(w, 'bad'); hero(w, 'متأخر عليك · ' + v.lateCount, n0(v.lateTotal), 'اليوم ' + n0(v.allow) + ' · معك ' + n0(d.cash), 40); }
+    else if (param !== '1' && tip) { paint(w, tip.level === 'bad' ? 'bad' : 'warn'); hero(w, tip.title, tip.big, tip.foot, 38); }
+    else { paint(w, d.cash < 0 ? 'bad' : 'good'); hero(w, v.label, n0(v.allow), foot, 52); }
     return w;
   }
 
-  header(w, v, 'الراتب بعد ' + v.daysLeft + ' يوم' + (v.passed ? ' · قبل ' + v.passed + ' يوم' : d.at ? ' · محدث ' + d.at : ''));
-  w.addSpacer(8);
-  const top = w.addStack();
-  top.centerAlignContent();
-  figure(top, d.surplus < 0 ? 'عجز' : 'منها فائض', n0(Math.abs(d.surplus)), d.surplus < 0 ? C.bad : C.acc);
-  top.addSpacer(8);
-  figure(top, 'معك لين الراتب', n0(d.cash), d.cash < 0 ? C.bad : C.text);
-  top.addSpacer(12);
-  ring(top, v, 84, n0(v.allow), v.label, C.acc);
-  w.addSpacer(6);
-  // الرسم للأيام اللي انفتح فيها التطبيق بس
-  if (!v.passed && d.week && d.week.some(x => x > 0)) {
-    line(w, 'صرف آخر ٧ أيام · الخط = المسموح', 10, C.mut);
-    w.addSpacer(3);
-    const s = w.addStack(); s.addSpacer();
-    const img = s.addImage(weekImage(d.week, d.weekLimit, d.day));
-    img.imageSize = new Size(236, 44);
-    s.addSpacer();
-    w.addSpacer(6);
+  if (family === 'medium') {
+    const h = w.addStack();
+    h.centerAlignContent();
+    word(h, 'معك ' + n0(d.cash) + ' · ' + (v.age || v.daysLeft + ' يوم'), 11, C.mut);
+    h.addSpacer();
+    word(h, v.label + ' ' + n0(v.allow), 16, TONE[v.level], true);
+    w.addSpacer(8);
+    if (param === 'دفعات') {
+      v.dues.slice(0, 3).forEach(x => { dueRow(w, x); w.addSpacer(4); });
+      if (!v.dues.length) line(w, 'ما عليك شي ✓', 12, C.mut);
+    } else tiles(w, v, 70, 88);
+    return w;
   }
-  for (const x of d.wallets.slice(0, 3)) { walletRow(w, x, 130); w.addSpacer(4); }
-  w.addSpacer(3);
-  if (v.lateCount > 1) { dueRow(w, lateRow(v)); w.addSpacer(4); }
-  const shown = v.dues.slice(0, v.lateCount > 1 ? 1 : 2);
-  for (const x of shown) { dueRow(w, x); w.addSpacer(4); }
-  if (!shown.length) line(w, 'ما عليك شي ✓', 12, C.mut);
+
+  // الكبير: بطاقة ملونة، ثم المربعات، ثم الدفعات
+  const card = w.addStack();
+  card.layoutVertically();
+  card.size = new Size(310, 118);
+  card.cornerRadius = 20;
+  card.setPadding(10, 14, 10, 14);
+  paint(card, v.level);
+  line(card, v.label + (v.level === 'good' ? ' ✓' : ''), 12, SOFT, true);
+  line(card, n0(v.allow), 50, WHITE, true);
+  line(card, 'معك ' + n0(d.cash) + ' · الراتب بعد ' + v.daysLeft + ' يوم', 11, SOFT);
+  w.addSpacer(8);
+  tiles(w, v, 72, 88);
+  w.addSpacer(8);
+  const rows = v.dues.slice(0, 2);
+  for (const x of rows) { dueRow(w, x); w.addSpacer(4); }
+  if (!rows.length) line(w, 'ما عليك شي ✓', 12, C.mut);
   w.addSpacer();
+  line(w, v.passed ? 'آخر تحديث ' + v.age : d.at ? 'محدث ' + d.at : '', 10, C.mut);
   return w;
 }
 

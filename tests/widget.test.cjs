@@ -86,7 +86,7 @@ async function run(json, family, param = '', today = '2026-11-06') {
     const d = C.widgetSummary(s, new Date('2026-11-06T09:00:00'));
     assert.strictEqual(d.tip.big, 'خلصت');
     assert.strictEqual(d.allow.left, 0);
-    assert.ok((await run({ ok: true, data: d }, 'small', '1', '2026-11-07')).includes('0 | يومية البيت'));
+    assert.ok((await run({ ok: true, data: d }, 'small', '1', '2026-11-07')).includes('يومية البيت | 0'));
   });
   await t('اليوم التالي: التنبيه ما يختفي، وشاشة القفل تبين العمر', async () => {
     const s = sample(); s.entries[0].amount = 1200;
