@@ -1324,3 +1324,19 @@ small.badTxt .money, .payStep .badTxt.money { color: color-mix(in srgb, var(--ba
 #sheetBody .qSmsCard { padding: 8px 12px; margin: 10px 0 0; min-height: 44px; }
 #sheetBody .qSmsCard small { display: none; }
 :root[data-theme="dark"] .badgeDot, :root[data-theme="dark"] .iconBtn .dot { color: #12180A !important; }
+
+/* ═════ V15: مراقبة وأهداف ═════ */
+.trk { display: block; width: 100%; text-align: start; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 12px 14px; margin-top: 12px; color: var(--text); }
+.trkT { display: block; margin-bottom: 6px; } .trkT.good { color: var(--good); } .trkT.warn { color: var(--warn); } .trkT.bad { color: var(--bad); }
+.trkLine { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.trkLine > span { width: 40px; } .trkLine .bar { flex: 1; } .trkLine b { width: 44px; text-align: end; color: var(--text); }
+.rjRow { display: flex; align-items: center; gap: 4px; } .rjRow .rjItem { flex: 1; min-width: 0; }
+.rjTick { flex: none; width: 44px; height: 44px; display: grid; place-items: center; }
+.rjTick::before { content: ""; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--muted); }
+.rjTick:active::before { background: var(--accent); }
+.goalRow { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: start; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 12px 14px; margin-bottom: 8px; color: var(--text); }
+.gIc { font-size: 22px; } .gT { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.gT em { font-style: normal; font-size: 12.5px; color: var(--muted); } .gT em.good { color: var(--good); } .gT em.bad { color: var(--bad); }
+.gT .bar { display: block; }
+.wiVerdict { padding: 14px; border-radius: 16px; font-weight: 700; margin: 10px 0; background: var(--card); border: 2px solid var(--good); } .wiVerdict.bad { border-color: var(--bad); }
+.wiRow { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; padding: 9px 4px; border-bottom: 1px solid var(--line); } .wiRow.head { color: var(--muted); font-size: 12.5px; }

@@ -823,4 +823,24 @@ t('تنبيه قبل الاستحقاق وقبل ما تخلص المحفظة', 
   assert.ok(!at('2026-11-06').some(x => x.icon === '⏳'));
 });
 
+t('أهداف واضحة: متى تكمل، وهل تلحق موعدها', () => {
+  const s = C.emptyState();
+  const g = (id, extra) => Object.assign({ id, name: id, target: 3000, saved: 0, monthly: 1000, startCycle: '2026-10', targetDate: '', active: true, bank: '', schedule: [] }, extra);
+  s.goals = [g('a'), g('b', { targetDate: '2026-11-30' }), g('c', { monthly: 0 }), g('d', { saved: 3000 })];
+  const r = Object.fromEntries(C.goalTracker(s, new Date('2026-10-28T10:00:00')).map(x => [x.id, x]));
+  assert.deepStrictEqual([r.a.status, r.a.finish], ['ok', '2026-12']);
+  assert.deepStrictEqual([r.b.status, r.b.need], ['late', 1500]);
+  assert.deepStrictEqual([r.c.status, r.d.status], ['idle', 'done']);
+});
+t('لو أخذت قسط: يخصم من الرواتب الجاية ويبين أول عجز', () => {
+  const s = C.emptyState();
+  s.income = [{ id: 'i-salary', name: 'الراتب', amount: 5000, confirmed: true, bank: '', startCycle: '2026-10' }];
+  s.fixed = [{ id: 'f', name: 'بيت', amount: 4000, bank: '', flexible: false, startCycle: '2026-10', endCycle: '' }];
+  const now = new Date('2026-10-28T10:00:00');
+  const ok = C.whatIf(s, 1800, 3, now), bad = C.whatIf(s, 12000, 6, now);
+  assert.deepStrictEqual([ok.installment, ok.deficits, ok.rows.length], [600, 0, 6]);
+  assert.deepStrictEqual([ok.rows[0].cycle, ok.rows[0].after, ok.rows[3].after], ['2026-11', 400, 1000]);
+  assert.deepStrictEqual([bad.deficits, bad.first, bad.worst], [6, '2026-11', -1000]);
+});
+
 console.log(`\n${n} اختبار ناجح`);

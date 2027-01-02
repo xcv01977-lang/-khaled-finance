@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '14.1.0';
+  const VERSION = '15.0.0';
   const STORE_KEY = 'mali-v9';
   const LEGACY_KEY = 'mali-v4';
 
@@ -344,7 +344,7 @@
     return round2((Number(g.saved) || 0) + sum(s.entries.filter(e => e.kind === 'goal' && e.ref === g.id && !e.legacy), e => e.amount) - sum(withdrawsOf(s, 'goal', g.id), e => e.amount));
   }
 
-  function plannedFor(s, kind, x, cycle) {
+  function plannedFor(s, kind, x, cycle, memo) {
     const o = override(s, cycle, x.id);
     if (o !== null) return o;
     if (kind === 'income') return inRange(x, cycle) ? Number(x.amount) || 0 : 0;
@@ -360,6 +360,9 @@
       return round2(Math.min(Number(x.monthly) || 0, Math.max(0, left)));
     }
     if (kind === 'goal') {
+      // memo: كل دورة سابقة تنحسب مرة وحدة، بدل ما يتضاعف الحساب مع كل شهر قدام
+      memo = memo || new Map();
+      if (memo.has(cycle)) return memo.get(cycle);
       if (!x.active) return 0;
       const sd = s.settings.salaryDay;
       if (x.targetDate && cycle > cycleOf(x.targetDate, sd)) return 0; // لا تمويل بعد الموعد
@@ -370,11 +373,12 @@
         // المدخر قبل هذه الدورة = الفعلي المسجل + ما يُفترض تحويله في الدورات القادمة قبلها
         let savedBefore = (Number(x.saved) || 0) + sum(s.entries.filter(e => e.kind === 'goal' && e.ref === x.id && !e.legacy && cycleOf(e.date, sd) < cycle), e => e.amount) - sum(withdrawsOf(s, 'goal', x.id).filter(e => cycleOf(e.date, sd) < cycle), e => e.amount);
         for (let k = cycleOf(s._now || new Date(), sd); k < cycle; k = shiftCycle(k, 1)) {
-          savedBefore += Math.max(0, plannedFor(s, 'goal', x, k) - sum(entriesFor(s, k, 'goal', x.id), e => e.amount));
+          savedBefore += Math.max(0, plannedFor(s, 'goal', x, k, memo) - sum(entriesFor(s, k, 'goal', x.id), e => e.amount));
         }
         savedBefore = round2(savedBefore);
-        if (savedBefore >= x.target) return 0;
-        return round2(Math.min(Number(x.monthly) || 0, x.target - savedBefore));
+        const p = savedBefore >= x.target ? 0 : round2(Math.min(Number(x.monthly) || 0, x.target - savedBefore));
+        memo.set(cycle, p);
+        return p;
       }
       return Number(x.monthly) || 0;
     }
@@ -982,6 +986,41 @@
     const unplanned = s.debts.filter(d => !df.items.some(x => x.id === d.id) && debtRemaining(s, d) > 0.009)
       .map(d => ({ id: d.id, name: d.name, remaining: debtRemaining(s, d), past: !!(d.schedule || []).length }));
     return { items, steps, unplanned, totalRemaining: df.totalRemaining, freeDate: df.freeDate };
+  }
+
+  /* أهداف واضحة: كم جمعت، ومتى تكمل بخطتك الحالية، وهل تلحق موعدها */
+  function goalTracker(s, today) {
+    today = today || new Date();
+    const current = cycleOf(today, s.settings.salaryDay);
+    return s.goals.filter(g => g.active && Number(g.target) > 0).map(g => {
+      const target = Number(g.target), saved = goalSaved(s, g), remaining = round2(Math.max(0, target - saved));
+      const deadline = g.targetDate ? cycleOf(g.targetDate, s.settings.salaryDay) : '';
+      let sim = saved, finish = '', monthly = 0;
+      for (let i = 0; i < 60 && remaining > 0 && !finish; i++) {
+        const c = shiftCycle(current, i);
+        let p = plannedFor(s, 'goal', g, c);
+        if (i === 0) p = Math.max(0, p - sum(entriesFor(s, c, 'goal', g.id), e => e.amount));
+        if (p > 0 && !monthly) monthly = p;
+        sim += p;
+        if (sim >= target - 0.009) finish = c;
+      }
+      const need = deadline && remaining > 0 ? Math.ceil(remaining / Math.max(1, cyclesBetween(current, deadline) + 1)) : 0;
+      const status = remaining <= 0 ? 'done' : deadline ? (finish && finish <= deadline ? 'ok' : 'late') : finish ? 'ok' : 'idle';
+      return { id: g.id, name: g.name, icon: g.icon || '🎯', target, saved, remaining, pct: Math.max(0, Math.min(100, Math.round(saved / target * 100))), finish, deadline, need, monthly, status };
+    }).sort((a, b) => ({ late: 0, ok: 1, idle: 2, done: 3 })[a.status] - ({ late: 0, ok: 1, idle: 2, done: 3 })[b.status] || (a.finish || '9').localeCompare(b.finish || '9'));
+  }
+
+  /* «لو أخذت قسط؟»: الفائض قبل وبعد لكل راتب جاي. القسط يبدأ من الراتب الجاي */
+  function whatIf(s, amount, months, today) {
+    today = today || new Date();
+    amount = Math.max(0, Number(amount) || 0);
+    months = Math.max(1, Math.min(60, Math.round(Number(months) || 1)));
+    const from = shiftCycle(cycleOf(today, s.settings.salaryDay), 1);
+    const installment = Math.ceil(amount / months);
+    const rows = forecast(s, from, Math.max(6, Math.min(24, months)), today)
+      .map((f, i) => ({ cycle: f.cycle, before: f.surplus, after: round2(f.surplus - (i < months ? installment : 0)) }));
+    const short = rows.filter(r => r.after < -0.009);
+    return { installment, months, rows, deficits: short.length, first: short[0] ? short[0].cycle : '', worst: Math.min(...rows.map(r => r.after)) };
   }
 
   /* تقرير الدورة: المسجل فعلًا، مقارنة بالدورة السابقة.
@@ -1600,7 +1639,7 @@
     return out;
   }
 
-  const api = { report, payoffPlan, widgetSummary, setSeedPlan, splitSettings, REVISIONS, PROPOSALS, resetToBaseline, pendingProposals, acceptProposal, rejectProposal, proposalChanges, canSpend, applySpendPlan, isDaily, splitPlan, surplusLedger, surplusStartOf, SPLIT_BUCKETS, SPLIT_PHASES, bucketOf, defaultBucket, splitTargets, splitKey, autoTarget, ignoreMatch, addIgnore, addIgnoreRule, suggestIgnoreKey, monitor, itemName, VERSION, REVISION, applyRevision, taskList, dueDate, WALLETS, isWallet, walletLevel, DEFAULT_WALLET_BANKS, remainingToSpend, auditPlan, applyAudit, spendInfo, debtFreedom, budgetPace, resolveTarget, parseMaliClip, parseSms, splitSms, suggestForSms, smsHash, STORE_KEY, LEGACY_KEY, BANKS, THEMES, uid, round2, sum, isoDate, cycleStart, cycleEnd, shiftCycle, cycleOf, cyclesBetween, defaultSettings, emptyState, seedState, migrateLegacy, normalize, loadState, plannedFor, debtRemaining, goalSaved, itemLine, summarize, health, insights, forecast, KIND_LIST };
+  const api = { report, payoffPlan, widgetSummary, goalTracker, whatIf, setSeedPlan, splitSettings, REVISIONS, PROPOSALS, resetToBaseline, pendingProposals, acceptProposal, rejectProposal, proposalChanges, canSpend, applySpendPlan, isDaily, splitPlan, surplusLedger, surplusStartOf, SPLIT_BUCKETS, SPLIT_PHASES, bucketOf, defaultBucket, splitTargets, splitKey, autoTarget, ignoreMatch, addIgnore, addIgnoreRule, suggestIgnoreKey, monitor, itemName, VERSION, REVISION, applyRevision, taskList, dueDate, WALLETS, isWallet, walletLevel, DEFAULT_WALLET_BANKS, remainingToSpend, auditPlan, applyAudit, spendInfo, debtFreedom, budgetPace, resolveTarget, parseMaliClip, parseSms, splitSms, suggestForSms, smsHash, STORE_KEY, LEGACY_KEY, BANKS, THEMES, uid, round2, sum, isoDate, cycleStart, cycleEnd, shiftCycle, cycleOf, cyclesBetween, defaultSettings, emptyState, seedState, migrateLegacy, normalize, loadState, plannedFor, debtRemaining, goalSaved, itemLine, summarize, health, insights, forecast, KIND_LIST };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);
