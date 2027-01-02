@@ -1227,3 +1227,10 @@ body { background: var(--bg); }
 .rjFold[open] .chev { transform: rotate(-90deg); }
 .rjBadge { min-width: 30px; height: 30px; padding: 0 8px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 14%, var(--card2)); color: var(--accentFg); font-family: var(--fontNum); font-weight: 700; font-size: 13.5px; }
 .rjBadge.late { background: var(--bad); color: #fff; }
+
+/* تسجيل الصرف: البنود الأقل استخدامًا مطوية، وزر الحفظ ثابت تحت */
+.qMore summary { cursor: pointer; color: var(--accentFg); font-weight: 700; padding: 12px 2px; }
+.qSave { position: sticky; bottom: 0; z-index: 2; }
+/* المزيد: المربع يكبر مع محتواه بدل ما ينقص النص */
+.drawerList { grid-auto-rows: max-content; }
+.dItem { height: auto; flex-shrink: 0; }
