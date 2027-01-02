@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta name="description" content="مالي: لوحتك المالية لدورة الراتب">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -10,20 +11,20 @@
 <meta name="apple-mobile-web-app-title" content="مالي">
 <meta name="format-detection" content="telephone=no">
 <title>مالي</title>
-<link rel="manifest" href="./manifest.json?v=13.3.0">
-<link rel="apple-touch-icon" href="./icon-180.png?v=13.3.0">
+<link rel="manifest" href="./manifest.json?v=13.4.0">
+<link rel="apple-touch-icon" href="./icon-180.png?v=13.4.0">
 <link rel="preload" href="./fonts/cairo-ar-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./mali9.css?v=13.3.0">
+<link rel="stylesheet" href="./mali9.css?v=13.4.0">
 </head>
 <body>
-<div id="app" class="app">
+<main id="app" class="app">
   <div class="heroBlock">
     <header class="top">
       <div class="topBtns">
         <button class="iconBtn" id="bellBtn" aria-label="التنبيهات"></button>
         <button class="iconBtn" id="eyeBtn" aria-label="إخفاء أو إظهار المبالغ"></button>
       </div>
-      <div class="hello"><strong>مالي</strong><small><span id="greet"></span> <span id="who"></span></small></div>
+      <div class="hello"><strong role="heading" aria-level="1">مالي</strong><small><span id="greet"></span> <span id="who"></span></small></div>
       <div class="topBtns">
         <button class="iconBtn" id="histBtn" aria-label="آخر التعديلات"></button>
         <button class="iconBtn" id="settingsBtn" aria-label="الإعدادات"></button>
@@ -55,7 +56,7 @@
     <section class="recent" id="recent"></section>
     <section class="tasks" id="tasks"></section>
   </div>
-</div>
+</main>
 
 <nav class="tabbar" id="tabbar" aria-label="التنقل"></nav>
 
@@ -84,7 +85,7 @@
 </section>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="./mali9-core.js?v=13.3.0"></script>
-<script src="./mali9.js?v=13.3.0"></script>
+<script src="./mali9-core.js?v=13.4.0"></script>
+<script src="./mali9.js?v=13.4.0"></script>
 </body>
 </html>

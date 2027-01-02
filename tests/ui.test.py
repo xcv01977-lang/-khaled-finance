@@ -76,6 +76,8 @@ async def main():
                     if body.get('key') == KEY:          # جهاز ثاني بمفتاح ثاني = تخزين ثاني في الحقيقة
                         cloud['rec'] = body
                     return await route.fulfill(json={'ok': True, 'at': body.get('at'), 'day': body.get('day')})
+                if 'key=' in req.url or not req.headers.get('x-mali-key'):   # المفتاح في الترويسة مو في الرابط
+                    return await route.fulfill(status=401, json={'ok': False, 'message': 'المفتاح لازم في الترويسة'})
                 if 'get=' in req.url:
                     return await route.fulfill(json=dict(cloud['rec'], ok=True))
                 return await route.fulfill(json={'ok': True, 'latest': {'at': cloud.get('rec', {}).get('at'), 'count': 0, 'size': 1}, 'days': ['2026-10-28']})

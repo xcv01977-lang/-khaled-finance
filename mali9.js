@@ -900,7 +900,7 @@
     const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, a / b * 100)) : 0;
     box.innerHTML = `<div class="rjSec"><div class="rjHead"><b>محافظك</b><button id="whMng">إدارة</button></div>
       <div class="rjWal">
-        <button class="rjW sur ${neg ? 'neg' : ''}" id="whSur" aria-label="${neg ? 'عجز متوقع' : 'الفائض المتوقع'} ${plain(Math.abs(sv))} ريال"><small>${neg ? '⚠️ عجز' : '💰 الفائض'}</small><b class="money">${neg ? '-' + plain(-sv) : plain(sv)}</b><span class="of">${sm.past ? 'صافي الدورة' : sm.future ? 'بالخطة' : 'متوقع لين الراتب'}</span><span class="rjBar"><i style="width:100%;--wc:${neg ? 'var(--bad)' : 'var(--good)'}"></i></span></button>
+        <button class="rjW sur ${neg ? 'neg' : ''}" id="whSur" ><small>${neg ? '⚠️ عجز' : '💰 الفائض'}</small><b class="money">${neg ? '-' + plain(-sv) : plain(sv)}</b><span class="of">${sm.past ? 'صافي الدورة' : sm.future ? 'بالخطة' : 'متوقع لين الراتب'}</span><span class="rjBar"><i style="width:100%;--wc:${neg ? 'var(--bad)' : 'var(--good)'}"></i></span></button>
         ${ds.map(d => `<button class="rjW" data-wd="${esc(d.id)}" style="--wc:var(--accent)"><small>☀️ ${esc(dailyName(d.id))}</small><b class="money">${d.todayLeft < 0 ? '-' + plain(-d.todayLeft) : plain(d.todayLeft)}</b><span class="of">${d.preview ? 'باليوم · يبدأ مع الراتب' : `/ ${plain(d.daily)} اليوم`}</span><span class="rjBar"><i style="width:${pct(d.todayLeft, d.daily)}%"></i></span></button>`).join('')}
         ${ws.map(w => `<button class="rjW ${lvl(w)}" data-wh="${esc(w.id)}" style="--wc:${col(w)}"><small>${wIcon(w.id)} ${esc(wName(w))}</small><b class="money">${w.left < 0 ? '-' + plain(-w.left) : plain(w.left)}</b><span class="of">من ${plain(w.planned)}</span><span class="rjBar"><i style="width:${pct(w.left, w.planned)}%"></i></span></button>`).join('')}
         <button class="rjW add" id="whAdd" aria-label="إضافة محفظة"><span>＋</span><small>محفظة</small></button></div></div>`;
@@ -1351,7 +1351,7 @@
     const so = sm.split ? sm.split.alerts.filter(a => a.level === 'bad' || a.level === 'warn').length : 0;
     $('tabbar').innerHTML = TABS.map(([k, l, d]) => k === 'fab'
       ? `<div class="fabSlot"><button class="dFab" id="fab" aria-label="تسجيل صرف">${svg(ICON.plus, 26, 2.4)}</button></div>`
-      : `<button class="${k === act ? 'on' : ''}" data-tab="${k}" aria-label="${l}"${k === act ? ' aria-current="page"' : ''}><span class="tPo">${svg(d, 22)}${k === 'tasks' && od ? `<i class="tBadge">${od}</i>` : ''}${k === 'more' && wo ? `<i class="tBadge">${wo}</i>` : ''}${k === 'split' && so ? `<i class="tBadge">${so}</i>` : ''}</span>${l}</button>`).join('');
+      : `<button class="${k === act ? 'on' : ''}" data-tab="${k}"${k === act ? ' aria-current="page"' : ''}><span class="tPo">${svg(d, 22)}${k === 'tasks' && od ? `<i class="tBadge">${od}</i>` : ''}${k === 'more' && wo ? `<i class="tBadge">${wo}</i>` : ''}${k === 'split' && so ? `<i class="tBadge">${so}</i>` : ''}</span>${l}</button>`).join('');
     $('tabbar').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => goTab(b.dataset.tab));
   }
   function goTab(k) {
@@ -1364,6 +1364,7 @@
   function renderBell() {
     const bad = (sm.insights || []).filter(i => i.level === 'bad').length;
     $('bellBtn').innerHTML = svg(ICON.bell, 20) + (bad ? `<i class="dot">${bad}</i>` : '');
+    $('bellBtn').setAttribute('aria-label', bad ? `التنبيهات ${bad}` : 'التنبيهات');
   }
   function renderSections() { renderDrawer(); if (curPage) fillPage(); }
 
@@ -1726,7 +1727,7 @@
     } finally { bkBusy = false; }
   }
   async function cloudMeta(key) {
-    const r = await fetch(BK_URL + '?key=' + encodeURIComponent(key), { cache: 'no-store' });
+    const r = await fetch(BK_URL, { headers: { 'x-mali-key': key }, cache: 'no-store' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.message || 'تعذر الوصول');
     return j;
@@ -1755,7 +1756,7 @@
   }
   async function restoreFrom(key, which) {
     try {
-      const r = await fetch(BK_URL + '?key=' + encodeURIComponent(key) + '&get=' + encodeURIComponent(which), { cache: 'no-store' });
+      const r = await fetch(BK_URL + '?get=' + encodeURIComponent(which), { headers: { 'x-mali-key': key }, cache: 'no-store' });
       const rec = await r.json().catch(() => ({}));
       if (!r.ok || !rec.ok) throw new Error(rec.message || 'ما لقيت النسخة');
       const data = JSON.parse(await unpackState(rec, key));
