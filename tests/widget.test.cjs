@@ -34,13 +34,14 @@ function sample() {
 // تشغيل scriptable.js بواجهة مقلدة تجمع النصوص
 async function run(json, family, param = '', today = '2026-11-06') {
   const texts = [];
-  const node = () => ({
-    addText(s) { texts.push(String(s)); return {}; }, addStack: node, addSpacer() {}, centerAlignContent() {}, setPadding() {}, presentLarge: async () => {}
-  });
+  const any = () => new Proxy(function () {}, { get: (o, k) => k === 'then' ? undefined : k in o ? o[k] : (o[k] = any()), apply: () => any(), construct: () => any() });
+  const node = () => new Proxy({ addText(x) { texts.push(String(x)); return any(); }, addStack: () => node(), addImage: () => ({}), presentLarge: async () => {} },
+    { get: (o, k) => k === 'then' ? undefined : k in o ? o[k] : () => {}, set: () => true });
   let widget = null;
   const files = new Map();
+  const Color = function () {}; Color.white = () => ({});
   const env = {
-    Color: function () {}, Size: function () {}, Font: { boldSystemFont() {}, systemFont() {} },
+    Color, Size: function () {}, Point: function () {}, Rect: function () {}, Path: any(), DrawContext: any(), LinearGradient: function () {}, Font: { boldSystemFont() {}, systemFont() {} },
     ListWidget: function () { return node(); },
     FileManager: { local: () => ({ joinPath: (a, b) => a + '/' + b, documentsDirectory: () => '', writeString: (p, v) => files.set(p, v), readString: p => files.get(p), fileExists: p => files.has(p), remove: p => files.delete(p) }) },
     Request: function () { this.loadJSON = async () => json; },
@@ -71,20 +72,45 @@ async function run(json, family, param = '', today = '2026-11-06') {
     await call('DELETE', KEY);
     assert.strictEqual((await call('GET', KEY)).statusCode, 404);
   });
+  await t('الأهم أولاً: دفعة بكرة، وبعد الموعد متأخرة، والنسخة الفاضية تنعرف', async () => {
+    assert.deepStrictEqual([data.tip.big, data.tip.level, data.week.length, data.empty], ['بكرة', 'warn', 7, false]);
+    assert.strictEqual(C.widgetSummary(sample(), new Date('2026-11-08T09:00:00')).tip.big, 'مستحقة');   // مهلة يومين مثل التطبيق
+    assert.strictEqual(C.widgetSummary(sample(), new Date('2026-11-10T09:00:00')).tip.big, 'متأخرة');
+    assert.strictEqual(C.widgetSummary(C.emptyState(), new Date('2026-11-06T09:00:00')).empty, true);
+  });
+  await t('محفظة متجاوزة ويومية مخلصة: ما فيه مبلغ سالب ولا مسموح وهمي', async () => {
+    const s = sample();
+    s.entries[0].amount = 1200;
+    s.settings.pinnedBudget = 'f-house';
+    s.fixed[0].flexible = true;
+    const d = C.widgetSummary(s, new Date('2026-11-06T09:00:00'));
+    assert.strictEqual(d.tip.big, 'خلصت');
+    assert.strictEqual(d.allow.left, 0);
+    assert.ok((await run({ ok: true, data: d }, 'small', '1', '2026-11-07')).includes('0 | يومية البيت'));
+  });
+  await t('اليوم التالي: التنبيه ما يختفي، وشاشة القفل تبين العمر', async () => {
+    const s = sample(); s.entries[0].amount = 1200;
+    const d = C.widgetSummary(s, new Date('2026-11-03T09:00:00'));
+    assert.ok((await run({ ok: true, data: d }, 'small', '', '2026-11-04')).includes('خلصت'));
+    const e = C.widgetSummary(sample(), new Date('2026-11-05T09:00:00'));
+    assert.ok((await run({ ok: true, data: e }, 'small', '', '2026-11-07')).includes('النت | اليوم'));
+    for (const f of ['accessoryInline', 'accessoryCircular']) assert.ok((await run({ ok: true, data: e }, f, '', '2026-11-07')).includes('قبل 2 يوم'), f);
+  });
   const j = { ok: true, data };
   await t('كل المقاسات تعرض أرقام', async () => {
-    assert.ok((await run(j, 'small')).includes('مسموح اليوم'));
+    assert.ok((await run(j, 'small')).includes('بكرة'));
+    assert.ok((await run(j, 'small', '1')).includes('مسموح اليوم'));
     assert.ok((await run(j, 'small', '2')).includes('معك لين الراتب'));
-    assert.ok((await run(j, 'small', '3')).includes('النت · بكرة'));
-    assert.ok((await run(j, 'medium')).includes('البيت'));
-    assert.ok((await run(j, 'medium', 'دفعات')).includes('النت · بكرة'));
-    assert.ok((await run(j, 'large')).includes('محدث اليوم'));
+    assert.ok((await run(j, 'small', '3')).includes('النت | بكرة'));
+    assert.ok((await run(j, 'medium', 'محافظ')).includes('البيت'));
+    assert.ok((await run(j, 'medium', 'دفعات')).includes('بكرة | النت'));
+    assert.ok((await run(j, 'large')).includes('محدث 09:00'));
     for (const f of ['accessoryInline', 'accessoryCircular', 'accessoryRectangular']) assert.ok((await run(j, f)).length, f);
   });
   await t('بعد يوم: «متأخرة»، وبعد الراتب: يطلب فتح التطبيق، وبدون بيانات: رسالة', async () => {
-    assert.ok((await run(j, 'large', '', '2026-11-08')).includes('النت · متأخرة'));
-    assert.ok((await run(j, 'large', '', data.salaryDay)).includes('افتح مالي للتحديث'));
-    assert.ok((await run({ ok: false, error: 'none' }, 'small')).includes('فعّل الويدجت'));
+    assert.ok((await run(j, 'large', '', '2026-11-10')).includes('متأخرة | النت'));
+    assert.ok((await run(j, 'large', '', data.salaryDay)).includes('افتح مالي من أيقونته'));
+    assert.ok((await run({ ok: false, error: 'none' }, 'small')).includes('ما وصلت أرقام'));
   });
   console.log(passed + ' اختبار ناجح');
 })().catch(e => { console.error(e); process.exit(1); });
