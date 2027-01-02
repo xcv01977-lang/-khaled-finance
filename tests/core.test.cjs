@@ -61,6 +61,7 @@ t('سداد قسط ينقص المتبقي', () => {
 
 t('الهدف يتوقف بعد اكتمال المستهدف', () => {
   const s = seed();
+  s._now = today;   // الحساب يبدأ من دورة اليوم، فنثبّت التاريخ
   const majlis = s.goals.find(g => g.id === 'g-majlis');
   assert.strictEqual(C.plannedFor(s, 'goal', majlis, '2027-01'), 0);
 });
@@ -779,6 +780,17 @@ t('خطة «بدّلها»: هدف بجدول، والترفيه ينقص بنف
   assert.deepStrictEqual(after, before);   // نقص الترفيه = دفعة الهدف
   const first = plan.action.schedule[0];
   assert.strictEqual(C.plannedFor(s, 'fixed', s.fixed.find(x => x.id === plan.action.id), first.cycle), 500 - first.amount);
+});
+
+t('خطة السداد: كل قسط يتحرر من الراتب اللي بعد آخر دفعة', () => {
+  const s = C.emptyState();
+  const debt = (id, total, remaining, monthly) => ({ id, name: id, kind: 'temp', total, remaining, monthly, bank: '', startCycle: '2026-10', schedule: [] });
+  s.debts = [debt('a', 400, 200, 100), debt('b', 1000, 600, 200), debt('c', 500, 500, 0)];
+  const p = C.payoffPlan(s, '2026-10', today);
+  assert.deepStrictEqual(p.items.map(x => [x.id, x.last, x.left, x.paidPct]), [['a', '2026-11', 2, 50], ['b', '2026-12', 3, 40]]);
+  assert.deepStrictEqual(p.steps.map(x => [x.cycle, x.freed, x.cumulative]), [['2026-12', 100, 100], ['2027-01', 200, 300]]);
+  assert.deepStrictEqual(p.unplanned.map(x => x.id), ['c']);
+  assert.strictEqual(p.totalRemaining, 1300);
 });
 
 console.log(`\n${n} اختبار ناجح`);

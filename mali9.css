@@ -1234,3 +1234,14 @@ body { background: var(--bg); }
 /* المزيد: المربع يكبر مع محتواه بدل ما ينقص النص */
 .drawerList { grid-auto-rows: max-content; }
 .dItem { height: auto; flex-shrink: 0; }
+
+/* خطة السداد */
+.payStep { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; margin-bottom: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+.payStep small, .payDebt small { display: block; color: var(--muted); font-size: 12.5px; }
+.payAmt { text-align: end; flex: none; }
+.payAmt > b { color: var(--good); font-size: 16px; }
+.payDebt { display: block; width: 100%; text-align: start; padding: 12px 14px; margin-bottom: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+.payTop { display: flex; justify-content: space-between; gap: 10px; }
+.payBar { height: 7px; border-radius: 99px; background: var(--line); margin: 8px 0 6px; overflow: hidden; }
+.payBar i { display: block; height: 100%; background: var(--good); }
+.payHead { padding: 14px 16px; margin-bottom: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; }
