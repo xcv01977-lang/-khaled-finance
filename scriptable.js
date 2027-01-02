@@ -115,7 +115,7 @@ function dueRow(box, x) {
   word(s, x.name, 12, C.text);
 }
 /* ── الشكل: لون كامل للصغير، ومربعات ملونة للوسط والكبير ── */
-const GRAD = { good: ['#1FBF75', '#06704A'], warn: ['#FF9F1C', '#D9480F'], bad: ['#FF5A6E', '#B3123A'], dark: ['#1B201D', '#0B0D0C'] };
+const GRAD = { slate: ['#3B3A40', '#232228'], good: ['#1FBF75', '#06704A'], warn: ['#FF9F1C', '#D9480F'], bad: ['#FF5A6E', '#B3123A'], dark: ['#1B201D', '#0B0D0C'] };
 const WHITE = new Color('#FFFFFF'), SOFT = new Color('#FFFFFF', 0.82);
 const TILES = [['#FFE1BF', '#7A3E00'], ['#CFF5DD', '#0B5A36'], ['#D9E2FF', '#1F2F8F'], ['#E9DDFF', '#4A1D96']];
 function paint(box, key) {
@@ -162,6 +162,86 @@ function tiles(box, v, width, height) {
   row.addSpacer();
 }
 
+/* ── الشكل الأساسي: رقم ضخم باهت، فوقه كلمة ممدودة، وأعمدة، وسطر تحت الخط ── */
+const CREAM = '#EDEBE4';
+const INK = new Color(CREAM), CORAL = new Color('#EC8B74'), STONE = new Color('#C4C2BD');
+function headline(box, value, word_, width, height, numSize, wordSize) {
+  const d = canvas(width, height);
+  d.setTextAlignedCenter();
+  d.setFont(Font.boldSystemFont(numSize));
+  d.setTextColor(new Color(CREAM, 0.5));
+  d.drawTextInRect(value, new Rect(0, -numSize * 0.1, width, numSize * 1.3));
+  d.setFont(Font.boldSystemFont(wordSize));
+  d.setTextColor(INK);
+  d.drawTextInRect(word_, new Rect(0, height - wordSize * 1.5, width, wordSize * 1.5));
+  const row = box.addStack();
+  row.addSpacer();
+  row.addImage(d.getImage()).imageSize = new Size(width, height);
+  row.addSpacer();
+}
+function centered(box, str, size, color, bold) {
+  const r = box.addStack();
+  r.addSpacer();
+  word(r, str, size, color, bold);
+  r.addSpacer();
+}
+// أعمدة من اليمين: المحافظ، ثم معك، ثم الدفعة (المتأخرة أو الجاية) بلون مميز
+function columns(box, v, width) {
+  const list = v.d.wallets.slice(0, 3).map(x => ({ name: short(x.name), value: n0(x.left), hot: x.left < 0 }));
+  list.push({ name: 'معك', value: n0(v.d.cash), hot: v.d.cash < 0 });
+  const next = v.dues[0];
+  if (v.lateCount) list.push({ name: 'متأخر', value: n0(v.lateTotal), hot: true });
+  else if (next) list.push({ name: short(next.name), value: n0(next.amount), hot: next.when === 'اليوم' || next.when === 'بكرة' || next.when === 'مستحقة' });
+  const row = box.addStack();
+  row.addSpacer();
+  for (let i = list.length - 1; i >= 0; i--) { // نضيف من اليسار
+    const col = row.addStack();
+    col.layoutVertically();
+    col.size = new Size(width, 0);
+    centered(col, list[i].name, 11, list[i].hot ? CORAL : STONE, true);
+    centered(col, list[i].value, 15, list[i].hot ? CORAL : INK, true);
+  }
+  row.addSpacer();
+}
+function divider(box, width) {
+  box.addSpacer(4);
+  const r = box.addStack();
+  r.addSpacer();
+  const l = r.addStack();
+  l.size = new Size(width, 1);
+  l.backgroundColor = new Color('#EC8B74', 0.4);
+  r.addSpacer();
+  box.addSpacer(4);
+}
+const salaryText = v => 'باقي على الراتب ' + v.daysLeft + ' يوم' + (v.age ? ' · ' + v.age : '');
+const heroWord = v => (v.d.allow && v.d.allow.pinned ? 'مصـــــروفك' : 'مسمـــــوح');
+function classic(w, v, family) {
+  paint(w, 'slate');
+  w.setPadding(10, 12, 10, 12);
+  if (family === 'small') {
+    headline(w, n0(v.allow), heroWord(v), 132, 80, 60, 27);
+    divider(w, 120);
+    const tip = v.tip;
+    centered(w, v.lateCount ? v.lateCount + ' متأخرة · ' + n0(v.lateTotal) : tip ? tip.title + ' ' + tip.big : 'الراتب بعد ' + v.daysLeft + ' يوم', 12, v.lateCount || tip ? CORAL : STONE, true);
+    centered(w, 'معك ' + n0(v.d.cash) + (v.age ? ' · ' + v.age : ''), 11, STONE);
+    return;
+  }
+  const big = family === 'large';
+  headline(w, n0(v.allow), heroWord(v), 300, big ? 124 : 68, big ? 100 : 56, big ? 44 : 28);
+  if (big) w.addSpacer(8);
+  columns(w, v, 60);
+  divider(w, 300);
+  centered(w, salaryText(v), 12, CORAL, true);
+  if (big) {
+    w.addSpacer(10);
+    const rows = v.dues.slice(0, 3);
+    for (const x of rows) { dueRow(w, x); w.addSpacer(4); }
+    if (!rows.length) line(w, 'ما عليك شي ✓', 12, STONE);
+    w.addSpacer();
+    line(w, v.passed ? 'آخر تحديث ' + v.age : v.d.at ? 'محدث ' + v.d.at : '', 10, STONE);
+  }
+}
+
 // المعامل في الصغير: 1 المسموح · 2 معك · 3 الجاي (بدونه يختار الأهم) · وفي الوسط: دفعات
 function build(j, family, param) {
   const w = new ListWidget();
@@ -186,13 +266,17 @@ function build(j, family, param) {
     return w;
   }
 
+  // بدون معامل: الشكل الأساسي
+  if (family === 'large' || (family === 'small' && !['1', '2', '3'].includes(param)) || (family === 'medium' && param !== 'دفعات' && param !== 'مربعات')) {
+    classic(w, v, family);
+    return w;
+  }
+
   const foot = 'معك ' + n0(d.cash) + ' · ' + (v.age || v.daysLeft + ' يوم');
   if (family === 'small') {
     const tip = v.tip, cashTone = d.cash < 0 ? 'bad' : 'good';
     if (param === '2') { paint(w, cashTone); hero(w, 'معك لين الراتب', n0(d.cash), v.age || 'باقي ' + v.daysLeft + ' يوم', 38); }
     else if (param === '3') { paint(w, next && next.late ? 'bad' : next ? 'warn' : 'good'); hero(w, next ? next.name : 'الجاي عليك', next ? next.when : '✓', (next ? n0(next.amount) + ' ر.س' : 'ما عليك شي') + (v.age ? ' · ' + v.age : ''), 34); }
-    else if (param !== '1' && v.lateCount) { paint(w, 'bad'); hero(w, 'متأخر عليك · ' + v.lateCount, n0(v.lateTotal), 'اليوم ' + n0(v.allow) + ' · معك ' + n0(d.cash), 40); }
-    else if (param !== '1' && tip) { paint(w, tip.level === 'bad' ? 'bad' : 'warn'); hero(w, tip.title, tip.big, tip.foot, 38); }
     else { paint(w, d.cash < 0 ? 'bad' : 'good'); hero(w, v.label, n0(v.allow), foot, 52); }
     return w;
   }
@@ -210,26 +294,6 @@ function build(j, family, param) {
     } else tiles(w, v, 70, 88);
     return w;
   }
-
-  // الكبير: بطاقة ملونة، ثم المربعات، ثم الدفعات
-  const card = w.addStack();
-  card.layoutVertically();
-  card.size = new Size(310, 118);
-  card.cornerRadius = 20;
-  card.setPadding(10, 14, 10, 14);
-  paint(card, v.level);
-  line(card, v.label + (v.level === 'good' ? ' ✓' : ''), 12, SOFT, true);
-  line(card, n0(v.allow), 50, WHITE, true);
-  line(card, 'معك ' + n0(d.cash) + ' · الراتب بعد ' + v.daysLeft + ' يوم', 11, SOFT);
-  w.addSpacer(8);
-  tiles(w, v, 72, 88);
-  w.addSpacer(8);
-  const rows = v.dues.slice(0, 2);
-  for (const x of rows) { dueRow(w, x); w.addSpacer(4); }
-  if (!rows.length) line(w, 'ما عليك شي ✓', 12, C.mut);
-  w.addSpacer();
-  line(w, v.passed ? 'آخر تحديث ' + v.age : d.at ? 'محدث ' + d.at : '', 10, C.mut);
-  return w;
 }
 
 const widget = build(await load(), config.widgetFamily || 'large', String(args.widgetParameter || '').trim());

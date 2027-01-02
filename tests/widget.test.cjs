@@ -93,12 +93,14 @@ async function run(json, family, param = '', today = '2026-11-06') {
     const d = C.widgetSummary(s, new Date('2026-11-03T09:00:00'));
     assert.ok((await run({ ok: true, data: d }, 'small', '', '2026-11-04')).includes('خلصت'));
     const e = C.widgetSummary(sample(), new Date('2026-11-05T09:00:00'));
-    assert.ok((await run({ ok: true, data: e }, 'small', '', '2026-11-07')).includes('النت | اليوم'));
+    assert.ok((await run({ ok: true, data: e }, 'small', '', '2026-11-07')).includes('النت اليوم'));
     for (const f of ['accessoryInline', 'accessoryCircular']) assert.ok((await run({ ok: true, data: e }, f, '', '2026-11-07')).includes('قبل 2 يوم'), f);
   });
   const j = { ok: true, data };
   await t('كل المقاسات تعرض أرقام', async () => {
-    assert.ok((await run(j, 'small')).includes('بكرة'));
+    assert.ok((await run(j, 'small')).includes('النت بكرة'));
+    assert.ok((await run(j, 'medium')).includes('باقي على الراتب'));
+    assert.ok((await run(j, 'medium', 'مربعات')).includes('البيت'));
     assert.ok((await run(j, 'small', '1')).includes('مسموح اليوم'));
     assert.ok((await run(j, 'small', '2')).includes('معك لين الراتب'));
     assert.ok((await run(j, 'small', '3')).includes('النت | بكرة'));
